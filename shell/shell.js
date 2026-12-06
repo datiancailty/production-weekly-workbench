@@ -7,11 +7,8 @@
       active: true,
     },
     'qhse-monthly': {
-      no: '槽位 02 / 04',
       title: 'QHSE 月报',
-      active: false,
-      path: 'slots/qhse-monthly/',
-      desc: '用于站场月度 QHSE 数据汇总、安全环保检查统计与受控报告导出，待后续阶段独立接入。',
+      active: true,
     },
     'wkc3-chronicle': {
       no: '槽位 03 / 04',
@@ -31,7 +28,12 @@
 
   const DEFAULT_SLOT = 'weekly-report';
   const tabs = Array.from(document.querySelectorAll('.wb-tab'));
-  const frame = document.getElementById('slotFrame');
+  const frames = new Map(
+    Array.from(document.querySelectorAll('.wb-frame[data-slot-frame]')).map((frame) => [
+      frame.dataset.slotFrame,
+      frame,
+    ])
+  );
   const placeholder = document.getElementById('slotPlaceholder');
   const placeholderNo = document.getElementById('placeholderNo');
   const placeholderTitle = document.getElementById('placeholderTitle');
@@ -57,11 +59,15 @@
 
     if (slot.active) {
       placeholder.hidden = true;
-      frame.hidden = false;
+      frames.forEach((frame, key) => {
+        frame.hidden = key !== slotKey;
+      });
       return;
     }
 
-    frame.hidden = true;
+    frames.forEach((frame) => {
+      frame.hidden = true;
+    });
     placeholderNo.textContent = slot.no;
     placeholderTitle.textContent = slot.title;
     placeholderDesc.textContent = slot.desc;

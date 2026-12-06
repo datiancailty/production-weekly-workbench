@@ -22,12 +22,12 @@
   --text-secondary: #3f3f46;
   --muted: #71717a;
 
-  /* 方案 A（默认）：精密石墨墨黑 + 静谧黛青微点缀 */
-  --primary: #18181b;
-  --primary-hover: #27272a;
-  --accent: #0f766e;
-  --accent-soft: #f0fdfa;
-  --accent-ring: rgba(15, 118, 110, 0.14);
+  /* 精密钢蓝主题（v0.2.0 与槽位 2 松石绿青互补） */
+  --primary: #1d4ed8;
+  --primary-hover: #1e40af;
+  --accent: #2563eb;
+  --accent-soft: #eff6ff;
+  --accent-ring: rgba(37, 99, 235, 0.16);
 
   /* 方案 B（备选：松石深青，取消注释即可切换）
   --primary: #0f766e;
@@ -2518,4 +2518,80 @@ textarea.auto-grow-cell {
   .compressor-fault-grid input[type="datetime-local"] {
     font-size: 10px;
   }
+}
+
+/* ==========================================================================
+   v0.2.0 精密钢蓝层级点缀（仅覆盖主色与层级点缀，不动四态与运行绿标）
+   ========================================================================== */
+.brand-mark {
+  background: #1e40af;
+}
+
+.nav-item.active {
+  background: var(--accent-soft);
+  color: var(--primary);
+  box-shadow: inset 3px 0 0 var(--primary);
+}
+
+.nav-item.active span {
+  color: var(--primary);
+}
+
+.nav-item.active i {
+  background: #ffffff;
+  border-color: #bfdbfe;
+  color: var(--primary);
+}
+
+.hero-card {
+  border-left: 3px solid var(--primary);
+  background: linear-gradient(90deg, #f8fbff 0%, #ffffff 34%);
+}
+
+.period-card strong {
+  color: #1e40af;
+}
+
+.topbar {
+  border-bottom-color: #dbeafe;
+}
+
+.step {
+  background: var(--accent-soft);
+  border-color: #bfdbfe;
+  color: #1e40af;
+}
+
+.time-offset-banner {
+  border-left: 3px solid var(--primary);
+  background: #f8fbff;
+}
+
+.time-offset-banner strong {
+  color: var(--primary);
+}
+
+.subtabs button.active {
+  color: var(--primary);
+  border-color: var(--primary);
+}
+
+.preview-title span {
+  background: #1e40af;
+}
+
+.sum-strip strong {
+  color: #1e40af;
+}
+
+.import-icon {
+  color: #1e40af;
+  background: var(--accent-soft);
+  border-color: #dbeafe;
+}
+
+.privacy-card .import-icon {
+  color: #065f46;
+  background: var(--ok-bg);
+  border-color: var(--ok-border);
 }

@@ -1,0 +1,379 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="referrer" content="no-referrer" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'none'; object-src 'none'; form-action 'none'; base-uri 'none'; worker-src 'none'" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>QHSE 月报 · 运营工作台</title>
+  <link rel="stylesheet" href="styles.css?v=0.2.0" />
+</head>
+<body>
+  <div class="prototype-badge">QHSE 月报 · 纯本地处理</div>
+
+  <div class="app-shell">
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-mark">W3</div>
+        <div><strong>QHSE 月报</strong><span>槽位 02 · 站场</span></div>
+      </div>
+      <button type="button" class="new-report" id="newMonthBtn">＋ 新建下一月报告</button>
+      <nav id="nav">
+        <p>月报编写</p>
+        <button type="button" class="nav-item active" data-page="basic"><span>00</span>基本信息<i id="badge-basic">已填写</i></button>
+        <button type="button" class="nav-item" data-page="highrisk"><span>01</span>高风险作业<i id="badge-highrisk">0 条</i></button>
+        <button type="button" class="nav-item" data-page="hazard"><span>02</span>隐患治理<i id="badge-hazard">0 条</i></button>
+        <button type="button" class="nav-item" data-page="security"><span>03</span>四防与风险防控<i id="badge-security">0 条</i></button>
+        <button type="button" class="nav-item" data-page="preview"><span>04</span>消防警察与预览<i id="badge-preview">实时同步</i></button>
+      </nav>
+      <div class="sidebar-footer">
+        <div><span>本月完成度</span><strong id="progressText">40%</strong></div>
+        <div class="progress"><b id="progressBar" style="width:40%"></b></div>
+        <small>所有内容仅在浏览器本地处理，关闭前请下载草稿备份</small>
+      </div>
+    </aside>
+
+    <main>
+      <header class="topbar">
+        <div>
+          <div class="crumb">QHSE 月报 / <span id="crumb">基本信息</span></div>
+          <h1 id="topbarTitle">WKC3 站 QHSE 月报</h1>
+        </div>
+        <div class="top-actions">
+          <button type="button" class="btn" id="draftBtn">下载草稿</button>
+          <button type="button" class="btn" id="jumpPreviewBtn">预览 Word 成稿</button>
+          <button type="button" class="btn primary" id="exportBtn">生成高保真 Word</button>
+        </div>
+      </header>
+
+      <div class="content">
+        <!-- 00 基本信息 -->
+        <section class="page active" id="page-basic">
+          <div class="hero-card">
+            <div>
+              <span class="eyebrow">当前编辑 · 槽位 02</span>
+              <h2 id="heroTitle">WKC3 站 QHSE 相关工作总结</h2>
+              <p id="heroFilename">导出文件名：WKC3站QHSE相关工作总结.docx</p>
+            </div>
+            <div class="period-card">
+              <span>统计周期</span>
+              <strong id="heroPeriod" class="num">—</strong>
+              <small>按自然月归档</small>
+            </div>
+          </div>
+
+          <article class="card">
+            <div class="card-head">
+              <div><h3>报告期次与站场设置</h3><p>打开页面自动读取布哈拉时区当前年份与月份（零外部请求），同时也支持任意手动修改</p></div>
+              <span class="status ok">自动读取时钟</span>
+            </div>
+            <div class="form-grid two">
+              <label>
+                年份（自动读取，可手填任意年份）
+                <input id="reportYear" type="number" min="2020" max="2099" />
+              </label>
+              <label>
+                月份
+                <select id="reportMonth">
+                  <option value="1">1 月</option><option value="2">2 月</option><option value="3">3 月</option>
+                  <option value="4">4 月</option><option value="5">5 月</option><option value="6">6 月</option>
+                  <option value="7">7 月</option><option value="8">8 月</option><option value="9">9 月</option>
+                  <option value="10">10 月</option><option value="11">11 月</option><option value="12">12 月</option>
+                </select>
+              </label>
+              <label>
+                站场名称
+                <input id="stationName" value="WKC3" maxlength="32" />
+              </label>
+              <label>
+                导出 Word 文件名（自动生成）
+                <input id="exportFilename" class="calc-input" readonly />
+              </label>
+            </div>
+            <div class="clock-bar">
+              <div>当前读取时钟（布哈拉 GMT+5）：<strong id="clockDisplay">—</strong></div>
+              <button type="button" class="skip-btn neutral" id="refreshClockBtn">重新读取当前年月</button>
+            </div>
+          </article>
+
+          <div class="import-stack">
+            <article class="import-card">
+              <div class="import-icon ok">✓</div>
+              <div><h3>网页版与数据隐私</h3><p>纯静态浏览器本地处理，不包含真实业务记录；文档、草稿绝不上传服务器。</p></div>
+              <span class="status ok">纯本地</span>
+            </article>
+            <article class="import-card">
+              <div class="import-icon">↥</div>
+              <div>
+                <h3>导入上月 QHSE 月报（支持 .docx 和 .doc）</h3>
+                <p>使用本槽位独立本地解析内核（JSZip + 旧版 DOC 解析），自动提取上月第 4 节正文及可选参考条目。</p>
+                <small id="importSource" class="import-status" role="status">尚未选择上月 QHSE 月报</small>
+              </div>
+              <label class="btn small file-button">选择上月 Word<input id="previousReportInput" type="file" accept=".docx,.doc" /></label>
+            </article>
+            <details id="importRefPanel" class="import-ref-panel" hidden>
+              <summary id="importRefSummary">查看上月提取的可选参考条目</summary>
+              <div id="importRefBody" class="import-ref-body"></div>
+            </details>
+            <article class="import-card">
+              <div class="import-icon">W</div>
+              <div><h3>恢复本地 JSON 草稿</h3><p>打开之前由 QHSE 月报下载的草稿文件，快速续写。</p></div>
+              <label class="btn small file-button">打开 JSON 草稿<input id="draftFileInput" type="file" accept=".json" /></label>
+            </article>
+          </div>
+
+          <div class="next-bar">
+            <span><strong>下一步：</strong>填写「一、高风险作业开展情况」</span>
+            <button type="button" class="btn primary" data-go="highrisk">继续填写 →</button>
+          </div>
+        </section>
+
+        <!-- 01 高风险作业 -->
+        <section class="page" id="page-highrisk">
+          <div class="section-intro">
+            <div>
+              <span class="eyebrow">第 1 章节</span>
+              <h2>一、高风险作业开展情况</h2>
+              <p>可直接使用下方结构化表单逐条填写，也可用 AI Prompt 板块一键整理原始杂乱记录。</p>
+            </div>
+            <span class="rule-chip">多日统一用「到」连接</span>
+          </div>
+
+          <article class="card ai-card">
+            <div class="card-head compact">
+              <div><h3>AI 辅助整理（第 1 节：高风险作业）</h3><p>参考周报助手工作流：一键复制完整 Prompt＋原始记录去免费网页版整理，再粘贴结果自动拆条</p></div>
+              <div class="quick-actions">
+                <button type="button" class="btn small" data-copy-prompt="highrisk">复制完整内容并打开免费网页版</button>
+                <button type="button" class="skip-btn neutral" data-paste-ai="highrisk">粘贴网页版结果</button>
+                <button type="button" class="skip-btn" data-clear-raw="highrisk">清空原始记录</button>
+              </div>
+            </div>
+            <div class="ai-privacy"><b>使用方式：</b>按钮会一次复制「下方完整 Prompt ＋ 你的原始记录」，无需手动拼接；请先确认原始记录允许外发。</div>
+            <details class="prompt-panel">
+              <summary>查看本节实际使用的完整 Prompt</summary>
+              <label>固定整理要求<textarea id="promptHighRisk" class="prompt-text" readonly></textarea></label>
+            </details>
+            <label>原始杂乱记录（此框不会直接进入 Word）<textarea id="rawHighRisk" placeholder="把微信群、台账或俄/英语高风险作业记录粘贴到这里..."></textarea></label>
+            <div class="ai-manual-paste" id="manualPasteHighRisk" hidden>
+              <label>剪贴板受限时，请在此粘贴网页版整理结果并点击解析<textarea id="manualPasteTextHighRisk" rows="3" placeholder="粘贴 1. / 2. 编号文本..."></textarea></label>
+              <div class="quick-actions">
+                <button type="button" class="btn primary small" data-apply-manual="highrisk">解析并填入列表</button>
+                <button type="button" class="skip-btn neutral" data-close-manual="highrisk">收起</button>
+              </div>
+            </div>
+          </article>
+
+          <article class="card">
+            <div class="card-head">
+              <div><h3>高风险作业明细列表</h3><p>勾选危险作业类型后自动按标准句式生成，实时同步至最终 Word 预览</p></div>
+              <button type="button" class="btn primary small" id="addHighRiskBtn">＋ 新增一条作业</button>
+            </div>
+            <div id="highRiskList" class="entry-list"></div>
+          </article>
+
+          <div class="next-bar">
+            <span><strong>下一步：</strong>填写「二、隐患治理情况」</span>
+            <button type="button" class="btn primary" data-go="hazard">继续填写 →</button>
+          </div>
+        </section>
+
+        <!-- 02 隐患治理 -->
+        <section class="page" id="page-hazard">
+          <div class="section-intro">
+            <div>
+              <span class="eyebrow">第 2 章节</span>
+              <h2>二、隐患治理情况</h2>
+              <p>顶部采用 Word 原版挖空句式自动统计，下方所有隐患默认按「隐患消除」收尾，并内置完整 AI Prompt 整理板块。</p>
+            </div>
+            <span class="rule-chip">Word 挖空统计 · 默认隐患消除</span>
+          </div>
+
+          <article class="card">
+            <div class="card-head">
+              <div><h3>本月隐患数量统计（Word 挖空格式）</h3><p>默认自动按下方条数回填（浅蓝灰虚线），手改即切琥珀覆写态，清空或点击右侧按钮恢复自动</p></div>
+              <button type="button" class="skip-btn neutral" id="resetHazardStatsBtn">恢复自动统计</button>
+            </div>
+            <div class="sentence-editor">
+              <div>本月新发现隐患<input id="statFound" type="number" min="0" class="calc-input" aria-label="本月新发现隐患项数" />项，处理隐患（含以前发现的未处理隐患）<input id="statHandled" type="number" min="0" class="calc-input" aria-label="处理隐患项数" />项：</div>
+              <div>现存隐患<input id="statRemain" type="number" min="0" class="calc-input" aria-label="现存隐患项数" />项及控制措施：</div>
+            </div>
+            <div class="sentence-legend">
+              <span>自动计算：浅蓝灰虚线框；手动覆写：琥珀色实线框（涉及上月遗留隐患时可直接手改）</span>
+              <span id="hazardStatMode" class="status ok">当前：自动统计</span>
+            </div>
+          </article>
+
+          <article class="card ai-card">
+            <div class="card-head compact">
+              <div><h3>AI 辅助整理（第 2 节：隐患治理）</h3><p>完整保留隐患治理编写标准 Prompt，支持一键复制与结果粘贴拆条</p></div>
+              <div class="quick-actions">
+                <button type="button" class="btn small" data-copy-prompt="hazard">复制完整内容并打开免费网页版</button>
+                <button type="button" class="skip-btn neutral" data-paste-ai="hazard">粘贴网页版结果</button>
+                <button type="button" class="skip-btn" data-clear-raw="hazard">清空原始记录</button>
+              </div>
+            </div>
+            <div class="ai-privacy"><b>使用方式：</b>按钮会一次复制「下方完整 Prompt ＋ 你的原始记录」，无需手动拼接；请先确认原始记录允许外发。</div>
+            <details class="prompt-panel">
+              <summary>查看本节实际使用的完整 Prompt</summary>
+              <label>固定整理要求<textarea id="promptHazard" class="prompt-text" readonly></textarea></label>
+            </details>
+            <label>原始杂乱记录（此框不会直接进入 Word）<textarea id="rawHazard" placeholder="把隐患台账、维修记录粘贴到这里..."></textarea></label>
+            <div class="ai-manual-paste" id="manualPasteHazard" hidden>
+              <label>剪贴板受限时，请在此粘贴网页版整理结果并点击解析<textarea id="manualPasteTextHazard" rows="3" placeholder="粘贴 1. / 2. 编号文本..."></textarea></label>
+              <div class="quick-actions">
+                <button type="button" class="btn primary small" data-apply-manual="hazard">解析并填入列表</button>
+                <button type="button" class="skip-btn neutral" data-close-manual="hazard">收起</button>
+              </div>
+            </div>
+          </article>
+
+          <article class="card">
+            <div class="card-head">
+              <div><h3>隐患治理明细列表</h3><p>所有条目默认统一以「隐患消除。」收尾，实时同步至 Word 成稿预览</p></div>
+              <button type="button" class="btn primary small" id="addHazardBtn">＋ 新增一条隐患</button>
+            </div>
+            <div id="hazardList" class="entry-list"></div>
+          </article>
+
+          <div class="next-bar">
+            <span><strong>下一步：</strong>填写「三、社会安全四防措施以及风险防控主要工作简述」</span>
+            <button type="button" class="btn primary" data-go="security">继续填写 →</button>
+          </div>
+        </section>
+
+        <!-- 03 四防与风险防控 -->
+        <section class="page" id="page-security">
+          <div class="section-intro">
+            <div>
+              <span class="eyebrow">第 3 章节</span>
+              <h2>三、社会安全四防措施以及风险防控主要工作简述</h2>
+              <p>统一省略具体日期，删除“已完成/未完成”；支持高频常驻项一键勾入与 AI Prompt 整理。</p>
+            </div>
+            <span class="rule-chip">高频项一键勾入</span>
+          </div>
+
+          <article class="card ai-card">
+            <div class="card-head compact">
+              <div><h3>AI 辅助整理（第 3 节：四防与风险防控）</h3><p>一键复制第 3 节完整 Prompt＋原始记录去整理</p></div>
+              <div class="quick-actions">
+                <button type="button" class="btn small" data-copy-prompt="security">复制完整内容并打开免费网页版</button>
+                <button type="button" class="skip-btn neutral" data-paste-ai="security">粘贴网页版结果</button>
+                <button type="button" class="skip-btn" data-clear-raw="security">清空原始记录</button>
+              </div>
+            </div>
+            <div class="ai-privacy"><b>使用方式：</b>按钮会一次复制「下方完整 Prompt ＋ 你的原始记录」，无需手动拼接；请先确认原始记录允许外发。</div>
+            <details class="prompt-panel">
+              <summary>查看本节实际使用的完整 Prompt</summary>
+              <label>固定整理要求<textarea id="promptSecurity" class="prompt-text" readonly></textarea></label>
+            </details>
+            <label>原始杂乱记录（此框不会直接进入 Word）<textarea id="rawSecurity" placeholder="把四防、外委配合、安保与防疫记录粘贴到这里..."></textarea></label>
+            <div class="ai-manual-paste" id="manualPasteSecurity" hidden>
+              <label>剪贴板受限时，请在此粘贴网页版整理结果并点击解析<textarea id="manualPasteTextSecurity" rows="3" placeholder="粘贴 1. / 2. 编号文本..."></textarea></label>
+              <div class="quick-actions">
+                <button type="button" class="btn primary small" data-apply-manual="security">解析并填入列表</button>
+                <button type="button" class="skip-btn neutral" data-close-manual="security">收起</button>
+              </div>
+            </div>
+          </article>
+
+          <article class="card">
+            <div class="fixed-intro-box">
+              <label><input type="checkbox" id="includeFourDefenseIntro" checked />导出与预览时保留固定“四防”说明导语</label>
+              <div>人防：恐怖袭击演练，社会安全检查等。物防：安装阻车器、减速水泥墩等。技防：周界报警，视频监控系统维修、升级，故障等。信息防：场站及管道周边社会安全信息等。分包商/临时外来人员到站工作情况（不含 waterson，DIV 等长期分包商）。</div>
+            </div>
+
+            <div class="card-head">
+              <div><h3>高频常驻项快捷添加</h3><p>点击即可快速加入下方列表，加入后仍可自由补充具体更换备件数量</p></div>
+            </div>
+            <div class="preset-bar" id="presetBar">
+              <button type="button" class="preset-btn" data-preset="配合DIV外委人员开展站场通讯系统及视频监控系统例行检查和维护。">＋ DIV 通讯与监控维保</button>
+              <button type="button" class="preset-btn" data-preset="对站内配备的卫星电话进行充电和测试，工作正常。">＋ 卫星电话充电测试</button>
+              <button type="button" class="preset-btn" data-preset="配合当地防疫部门人员对站场和倒班村进行防疫喷药。">＋ 防疫喷药</button>
+              <button type="button" class="preset-btn" data-preset="配合外委单位到站进行防疫消毒工作，同时检查并更换全站防静电地板下的粘鼠板和灭鼠药。">＋ 防疫消毒及灭鼠</button>
+            </div>
+
+            <div class="card-head">
+              <div><h3>本月工作列表</h3><p>每条独立成段，编号自动连续排列</p></div>
+              <button type="button" class="btn primary small" id="addSecurityBtn">＋ 新增一条工作</button>
+            </div>
+            <div id="securityList" class="entry-list"></div>
+          </article>
+
+          <div class="next-bar">
+            <span><strong>下一步：</strong>核对第 4 节固定内容并实时预览 Word 成稿</span>
+            <button type="button" class="btn primary" data-go="preview">查看成稿预览 →</button>
+          </div>
+        </section>
+
+        <!-- 04 消防、警察与高保真 Word 预览 -->
+        <section class="page" id="page-preview">
+          <div class="section-intro">
+            <div>
+              <span class="eyebrow">第 4 章节与成稿核对</span>
+              <h2>四、与消防队和警察的沟通及高保真 Word 预览</h2>
+              <p>第 4 节默认固定带入标准正文，点击「解锁编辑」可随时补充新内容；下方 A4 预览严格还原真实 Word 缩进。</p>
+            </div>
+            <span class="rule-chip">缩进与内容 = 导出 Word</span>
+          </div>
+
+          <article class="card">
+            <div class="card-head">
+              <div><h3>四、与消防队和警察的沟通及问题和信息反馈情况</h3><p>常规月份无需修改；有实战演练或新增事项时直接填写或解锁编辑</p></div>
+            </div>
+
+            <div class="comm-block">
+              <div class="comm-head">
+                <strong>1. 与消防队沟通及情况反馈</strong>
+                <div class="quick-actions">
+                  <button type="button" class="btn small" id="toggleFireEditBtn">✎ 解锁编辑默认正文</button>
+                  <button type="button" class="skip-btn neutral" id="resetFireBtn">恢复默认</button>
+                </div>
+              </div>
+              <textarea id="fireText" readonly></textarea>
+              <label class="field-gap">
+                本月新增消防实战演练（可选：填写后自动拼接至上方句末，留空不拼）
+                <input id="fireDrill" placeholder="例如：开展了压缩机厂房火灾应急处置实战演练。" />
+              </label>
+            </div>
+
+            <div class="comm-block">
+              <div class="comm-head">
+                <strong>2. 与警察沟通及情况反馈</strong>
+                <div class="quick-actions">
+                  <button type="button" class="btn small" id="togglePoliceEditBtn">✎ 解锁编辑默认正文</button>
+                  <button type="button" class="skip-btn neutral" id="resetPoliceBtn">恢复默认</button>
+                </div>
+              </div>
+              <textarea id="policeText" readonly></textarea>
+            </div>
+          </article>
+
+          <article class="card" id="wordPreviewCard">
+            <div class="card-head">
+              <div>
+                <h3>Word 成稿高保真预览（缩进、层级、正文与导出 `.docx` 一致）</h3>
+                <p id="previewFileHint">目标文件：WKC3站QHSE相关工作总结.docx</p>
+              </div>
+              <div class="quick-actions">
+                <button type="button" class="btn small" id="copyPlainTextBtn">复制全篇纯文本（无圆点）</button>
+                <button type="button" class="btn accent small" id="exportBtn2">生成高保真 Word</button>
+              </div>
+            </div>
+
+            <div class="word-preview-shell">
+              <div class="word-paper" id="wordPaper"></div>
+            </div>
+          </article>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="vendor/jszip.min.js"></script>
+  <script src="legacy.js?v=0.2.0"></script>
+  <script src="word.js?v=0.2.0"></script>
+  <script src="app.js?v=0.2.0"></script>
+</body>
+</html>

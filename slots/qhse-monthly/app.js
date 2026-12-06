@@ -1,0 +1,1111 @@
+(() => {
+  'use strict';
+
+  const HAZARD_TYPES = [
+    '高处作业',
+    '动火作业',
+    '动土作业',
+    '吊装作业',
+    '危险气体作业',
+    '有限空间作业',
+    '临时用电作业',
+  ];
+
+  const FOUR_DEFENSE_INTRO =
+    '人防：恐怖袭击演练，社会安全检查等。物防：安装阻车器、减速水泥墩等。技防：周界报警，视频监控系统维修、升级，故障等。信息防：场站及管道周边社会安全信息等。分包商/临时外来人员到站工作情况（不含 waterson，DIV 等长期分包商）。';
+
+  const DEFAULT_FIRE =
+    '消防队每周到站检查消防设施；配合驻站消防队对压缩机厂房前后消防炮进行检查、喷水测试，工作正常；配合消防队对站场各区域消防箱内消防器材进行检查，均正常。';
+
+  const DEFAULT_POLICE =
+    '加强日常安保管理，防撞门常开、站场及倒班村大门要及时关闭；加强社会安全管理工作提示，加强外来作业人员、行政维修人员管理和安全防控与检查；加强特殊敏感时段、节假日和日常社会安全管理及可疑人员管理，全员提高警惕，确保站场人员安全、平稳安全输气生产。';
+
+  const PROMPTS = {
+    highrisk: `你是具有天然气长输管道压气站生产运行、设备维护及QHSE管理经验的专业工程师，熟悉中乌管道合资公司（ATG）WKC3站运行情况。
+请根据我提供的原始工作记录，整理输出「一、高风险作业开展情况」正文，严格遵守：
+1. 固定句式：
+单日：X月X日，开展XXX工作/作业，涉及XXX作业，作业之前已办理危险作业许可，按照规范要求进行作业。
+多日：X月X日到X月X日，开展XXX工作/作业，涉及XXX作业，作业之前已办理危险作业许可，按照规范要求进行作业。
+2. 保留设备名称、编号及数量；省略维修结果、测试结果和隐患整改结论。
+3. 危险作业类型严格按原始信息填写（标准用词：高处作业、动火作业、动土作业、吊装作业、危险气体作业、有限空间作业、临时用电作业），严禁自行增删。
+4. 俄语/英语原始记录先转为规范中文；使用“1. 2. 3.”连续编号，每条独立成段，不加Markdown星号或前置圆点，直接输出正文。`,
+    hazard: `你是具有天然气长输管道压气站生产运行、设备维护及QHSE管理经验的专业工程师，熟悉中乌管道合资公司（ATG）WKC3站运行情况。
+请根据我提供的原始工作记录，整理输出「二、隐患治理情况」正文，严格遵守：
+1. 固定句式（统一用“处理XXX问题”起句，默认按“隐患消除。”收尾）：
+X月X日，处理XXX问题，XXX（整改措施）后XXX（测试/恢复结果），隐患消除。
+2. 保留具体日期、设备名称、设备编号、故障现象、实际整改措施及测试结果。
+3. 严禁虚构故障原因、整改措施、测试结果或隐患治理状态。
+4. 俄语/英语原始记录先转为规范中文；使用“1. 2. 3.”连续编号，每条独立成段，不加Markdown星号或前置圆点，直接输出正文。`,
+    security: `你是具有天然气长输管道压气站生产运行、设备维护及QHSE管理经验的专业工程师，熟悉中乌管道合资公司（ATG）WKC3站运行情况。
+请根据我提供的原始工作记录，整理输出「三、社会安全四防措施以及风险防控主要工作简述」正文，严格遵守：
+1. 固定句式：
+外委配合：配合XXX单位开展XXX检查、维护或改造作业。
+站场自主：开展XXX设备例行检查及维护保养工作。
+应急测试：对站内配备的XXX设备进行例行检查和测试。
+2. 统一省略具体作业日期；统一删除“已完成”“未完成”等状态词；原始记录有测试结果或备件更换数量时保留。
+3. 使用“1. 2. 3.”连续编号，每条独立成段，不加Markdown星号或前置圆点，直接输出正文。`,
+  };
+
+  function getBukharaNow(now = new Date()) {
+    const parts = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Tashkent',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+    }).formatToParts(now);
+    const get = (type) => parts.find((p) => p.type === type)?.value || '';
+    return {
+      year: get('year'),
+      month: String(Number(get('month'))),
+      display: `${get('year')}-${get('month')}-${get('day')} ${get('hour')}:${get('minute')}`,
+    };
+  }
+
+  function sanitizePlainLine(text) {
+    return String(text ?? '')
+      .replace(/\*\*/g, '')
+      .replace(/^\s*[•·\-*]+\s*/, '')
+      .trim();
+  }
+
+  function formatHighRiskLine(item, month) {
+    const m = String(month || '').trim() || 'X';
+    const datePart =
+      item.mode === 'range' && String(item.endDay || '').trim()
+        ? `${m}月${String(item.startDay || '').trim() || 'X'}日到${m}月${String(item.endDay).trim()}日`
+        : `${m}月${String(item.startDay || '').trim() || 'X'}日`;
+    const partner = String(item.partner || '').trim();
+    const partnerPart = partner ? `配合${partner.replace(/^配合/, '')}，` : '';
+    const rawContent = String(item.content || '').trim();
+    const contentPart = rawContent ? `开展${rawContent.replace(/^开展/, '')}` : '开展XXX作业';
+    const types = Array.isArray(item.types) ? item.types.filter(Boolean) : [];
+    const customType = String(item.customType || '').trim();
+    const allTypes = [...types, ...(customType ? [customType] : [])];
+    const typePart = allTypes.length ? `涉及${allTypes.join('、')}` : '涉及XXX作业';
+    return `${datePart}，${partnerPart}${contentPart}，${typePart}，作业之前已办理危险作业许可，按照规范要求进行作业。`;
+  }
+
+  function formatHazardLine(item, month) {
+    const m = String(month || '').trim() || 'X';
+    const datePart = `${m}月${String(item.day || '').trim() || 'X'}日`;
+    const rawProblem = String(item.problem || '').trim();
+    const prob = rawProblem ? `处理${rawProblem.replace(/^处理/, '')}` : '处理XXX问题';
+    const act = String(item.action || '')
+      .trim()
+      .replace(/[，,、；;。]*隐患消除[。.]?$/, '')
+      .replace(/[。；，,]+$/, '');
+    return `${datePart}，${prob}，${act || '整改后测试正常'}，隐患消除。`;
+  }
+
+  function getHazardCounts(hazards, hazardOverride) {
+    const autoFound = hazards.length;
+    const autoHandled = hazards.length;
+    const autoRemain = 0;
+    const ov = hazardOverride || { found: '', handled: '', remain: '' };
+    return {
+      found: ov.found !== '' && ov.found !== null && ov.found !== undefined ? Number(ov.found) : autoFound,
+      handled: ov.handled !== '' && ov.handled !== null && ov.handled !== undefined ? Number(ov.handled) : autoHandled,
+      remain: ov.remain !== '' && ov.remain !== null && ov.remain !== undefined ? Number(ov.remain) : autoRemain,
+      autoFound,
+      autoHandled,
+      autoRemain,
+    };
+  }
+
+  function buildDocumentModel(state, fallbackYear = '2026') {
+    const st = String(state.station || '').trim() || 'WKC3';
+    const y = String(state.year || '').trim() || fallbackYear;
+    const m = String(state.month || '').trim() || '1';
+    const title = `${st} 站 ${m} 月 QHSE 相关工作总结`;
+    const filename = `${st}站${y}年${m}月QHSE相关工作总结.docx`;
+    const counts = getHazardCounts(state.hazards || [], state.hazardOverride);
+    const highRiskLines = (state.highRisk || []).map((item) => formatHighRiskLine(item, m));
+    const hazardLines = (state.hazards || []).map((item) => formatHazardLine(item, m));
+    const securityLines = (state.security || []).map((s) => sanitizePlainLine(s)).filter(Boolean);
+    const fireBase = String(state.fireText || '').trim();
+    const drill = String(state.fireDrill || '').trim();
+    const fireFull = fireBase + (drill ? (fireBase && !/[。！？.!?]$/.test(fireBase) ? '。' : '') + drill : '');
+    const policeFull = String(state.policeText || '').trim();
+    return {
+      title,
+      filename,
+      counts,
+      highRiskLines,
+      hazardLines,
+      securityLines,
+      includeIntro: state.includeIntro !== false,
+      fourDefenseIntro: FOUR_DEFENSE_INTRO,
+      fireFull,
+      policeFull,
+    };
+  }
+
+  function buildPlainText(doc) {
+    const out = [doc.title, '', '一、高风险作业开展情况'];
+    if (doc.highRiskLines.length) {
+      doc.highRiskLines.forEach((l, i) => out.push(`${i + 1}. ${sanitizePlainLine(l)}`));
+    } else {
+      out.push('本月无高风险作业。');
+    }
+    out.push('', '二、隐患治理情况');
+    out.push(`本月新发现隐患${doc.counts.found}项，处理隐患（含以前发现的未处理隐患）${doc.counts.handled}项：`);
+    out.push(`现存隐患${doc.counts.remain}项及控制措施：`);
+    doc.hazardLines.forEach((l, i) => out.push(`${i + 1}. ${sanitizePlainLine(l)}`));
+    out.push('', '三、社会安全四防措施以及风险防控主要工作简述');
+    if (doc.includeIntro) out.push(doc.fourDefenseIntro || FOUR_DEFENSE_INTRO);
+    doc.securityLines.forEach((l, i) => out.push(`${i + 1}. ${sanitizePlainLine(l)}`));
+    out.push('', '四、与消防队和警察的沟通及问题和信息反馈情况');
+    out.push('1. 与消防队沟通及情况反馈');
+    out.push(sanitizePlainLine(doc.fireFull));
+    out.push('2. 与警察沟通及情况反馈');
+    out.push(sanitizePlainLine(doc.policeFull));
+    return out.join('\n');
+  }
+
+  function splitAiLines(rawText) {
+    return String(rawText || '')
+      .replace(/\r\n/g, '\n')
+      .split('\n')
+      .map((line) => line.replace(/\*\*/g, '').replace(/^\s*(?:\d+[.、．\)\）]|（\d+）|\(\d+\)|[•·\-*]+)\s*/, '').trim())
+      .filter((line) => line && !/^(?:一|二|三|四)[、.．]/.test(line));
+  }
+
+  function parseHighRiskSentence(line) {
+    const item = {
+      mode: 'single',
+      startDay: '',
+      endDay: '',
+      partner: '',
+      content: '',
+      types: [],
+      customType: '',
+    };
+    let rest = line;
+    const rangeMatch = rest.match(/^(?:\d+月)?(\d{1,2})日\s*(?:到|至|-|—|~)\s*(?:\d+月)?(\d{1,2})日[，,\s]*/);
+    const singleMatch = rest.match(/^(?:\d+月)?(\d{1,2})日[，,\s]*/);
+    if (rangeMatch) {
+      item.mode = 'range';
+      item.startDay = rangeMatch[1];
+      item.endDay = rangeMatch[2];
+      rest = rest.slice(rangeMatch[0].length);
+    } else if (singleMatch) {
+      item.mode = 'single';
+      item.startDay = singleMatch[1];
+      rest = rest.slice(singleMatch[0].length);
+    }
+
+    const partnerMatch = rest.match(/^配合([^，,]+?)[，,\s]+/);
+    if (partnerMatch) {
+      item.partner = partnerMatch[1].trim();
+      rest = rest.slice(partnerMatch[0].length);
+    }
+
+    const typeMatch = rest.match(/[，,\s]*涉及([^，,。]+?)(?:[，,]作业之前.*|[。.]|$)/);
+    if (typeMatch) {
+      const rawTypes = typeMatch[1]
+        .split(/[、，,和及与/]+/)
+        .map((t) => t.trim())
+        .filter(Boolean);
+      const custom = [];
+      for (const t of rawTypes) {
+        if (HAZARD_TYPES.includes(t)) {
+          if (!item.types.includes(t)) item.types.push(t);
+        } else {
+          custom.push(t);
+        }
+      }
+      item.customType = custom.join('、');
+      rest = rest.slice(0, typeMatch.index);
+    } else {
+      rest = rest.replace(/[，,]作业之前.*$/, '');
+    }
+
+    item.content = rest.replace(/^开展/, '').replace(/[，,。]+$/, '').trim();
+    if (!item.types.length && !item.customType) item.types = ['高处作业'];
+    return item;
+  }
+
+  function parseHazardSentence(line) {
+    const item = { day: '', problem: '', action: '' };
+    let rest = line.replace(/[，,、；;。]*隐患消除[。.]?$/, '').trim();
+    const dateMatch = rest.match(/^(?:\d+月)?(\d{1,2})日[，,\s]*/);
+    if (dateMatch) {
+      item.day = dateMatch[1];
+      rest = rest.slice(dateMatch[0].length);
+    }
+    const commaIdx = rest.search(/[，,]/);
+    if (commaIdx > 0) {
+      item.problem = rest.slice(0, commaIdx).replace(/^处理/, '').trim();
+      item.action = rest.slice(commaIdx + 1).replace(/[。；，,]+$/, '').trim();
+    } else {
+      item.problem = rest.replace(/^处理/, '').replace(/[。]+$/, '').trim();
+      item.action = '';
+    }
+    return item;
+  }
+
+  function parseAiOutput(section, rawText) {
+    const lines = splitAiLines(rawText);
+    if (section === 'highrisk') return lines.map(parseHighRiskSentence);
+    if (section === 'hazard') return lines.map(parseHazardSentence);
+    if (section === 'security') return lines.map((l) => sanitizePlainLine(l)).filter(Boolean);
+    return [];
+  }
+
+  function serializeDraft(state, rawNotes = {}) {
+    return JSON.stringify(
+      {
+        schema: 'qhse-monthly-draft-v1',
+        savedAt: new Date().toISOString(),
+        data: {
+          year: String(state.year || ''),
+          month: String(state.month || ''),
+          station: String(state.station || 'WKC3'),
+          highRisk: state.highRisk || [],
+          hazardOverride: state.hazardOverride || { found: '', handled: '', remain: '' },
+          hazards: state.hazards || [],
+          includeIntro: state.includeIntro !== false,
+          security: state.security || [],
+          fireText: String(state.fireText ?? DEFAULT_FIRE),
+          fireDrill: String(state.fireDrill || ''),
+          policeText: String(state.policeText ?? DEFAULT_POLICE),
+          rawNotes: {
+            highrisk: String(rawNotes.highrisk || ''),
+            hazard: String(rawNotes.hazard || ''),
+            security: String(rawNotes.security || ''),
+          },
+        },
+      },
+      null,
+      2
+    );
+  }
+
+  function parseDraft(jsonText) {
+    const parsed = JSON.parse(jsonText);
+    if (!parsed || parsed.schema !== 'qhse-monthly-draft-v1' || typeof parsed.data !== 'object') {
+      throw new Error('草稿格式不匹配，请选择由 QHSE 月报导出的 JSON 草稿');
+    }
+    const d = parsed.data;
+    return {
+      year: String(d.year || ''),
+      month: String(d.month || ''),
+      station: String(d.station || 'WKC3'),
+      highRisk: Array.isArray(d.highRisk) ? d.highRisk : [],
+      hazardOverride: {
+        found: d.hazardOverride?.found ?? '',
+        handled: d.hazardOverride?.handled ?? '',
+        remain: d.hazardOverride?.remain ?? '',
+      },
+      hazards: Array.isArray(d.hazards) ? d.hazards : [],
+      includeIntro: d.includeIntro !== false,
+      security: Array.isArray(d.security) ? d.security : [],
+      fireText: typeof d.fireText === 'string' ? d.fireText : DEFAULT_FIRE,
+      fireDrill: typeof d.fireDrill === 'string' ? d.fireDrill : '',
+      policeText: typeof d.policeText === 'string' ? d.policeText : DEFAULT_POLICE,
+      rawNotes: {
+        highrisk: String(d.rawNotes?.highrisk || ''),
+        hazard: String(d.rawNotes?.hazard || ''),
+        security: String(d.rawNotes?.security || ''),
+      },
+    };
+  }
+
+  const QhseLogic = Object.freeze({
+    HAZARD_TYPES,
+    FOUR_DEFENSE_INTRO,
+    DEFAULT_FIRE,
+    DEFAULT_POLICE,
+    PROMPTS,
+    getBukharaNow,
+    formatHighRiskLine,
+    formatHazardLine,
+    getHazardCounts,
+    buildDocumentModel,
+    buildPlainText,
+    parseAiOutput,
+    serializeDraft,
+    parseDraft,
+  });
+
+  globalThis.QhseLogic = QhseLogic;
+  if (typeof module !== 'undefined' && module.exports) module.exports = QhseLogic;
+
+  function initApp() {
+    const el = (id) => document.getElementById(id);
+    const esc = (s) =>
+      String(s ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+
+    const initialNow = getBukharaNow();
+    const state = {
+      year: initialNow.year,
+      month: initialNow.month,
+      station: 'WKC3',
+      highRisk: [],
+      hazardOverride: { found: '', handled: '', remain: '' },
+      hazards: [],
+      includeIntro: true,
+      security: [],
+      fireText: DEFAULT_FIRE,
+      fireDrill: '',
+      policeText: DEFAULT_POLICE,
+    };
+
+    let lastImportRef = null;
+
+    function showToast(msg) {
+      const t = el('toast');
+      t.textContent = msg;
+      t.classList.add('show');
+      clearTimeout(t._timer);
+      t._timer = setTimeout(() => t.classList.remove('show'), 2400);
+    }
+
+    function copyTextFallback(text) {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.setAttribute('readonly', '');
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      let ok = false;
+      try {
+        ok = document.execCommand('copy');
+      } catch {
+        ok = false;
+      }
+      document.body.removeChild(ta);
+      return ok;
+    }
+
+    function updateProgress(doc) {
+      let score = 0;
+      if (String(state.year).trim() && String(state.month).trim() && String(state.station).trim()) score += 20;
+      if (state.highRisk.length > 0) score += 20;
+      if (state.hazards.length > 0 || state.hazardOverride.found !== '' || state.hazardOverride.handled !== '') score += 20;
+      if (doc.securityLines.length > 0) score += 20;
+      if (doc.fireFull && doc.policeFull) score += 20;
+      el('progressText').textContent = `${score}%`;
+      el('progressBar').style.width = `${score}%`;
+    }
+
+    function renderMetaAndPreview() {
+      const doc = buildDocumentModel(state, initialNow.year);
+      el('topbarTitle').textContent = `${state.station.trim() || 'WKC3'} 站 ${state.year} 年 ${state.month} 月 QHSE 月报`;
+      el('heroTitle').textContent = doc.title;
+      el('heroFilename').textContent = `导出文件名：${doc.filename}`;
+      el('heroPeriod').textContent = `${state.year}.${String(state.month).padStart(2, '0')}`;
+      el('exportFilename').value = doc.filename;
+      el('previewFileHint').textContent = `目标文件：${doc.filename}`;
+
+      el('badge-highrisk').textContent = `${state.highRisk.length} 条`;
+      el('badge-hazard').textContent = `${state.hazards.length} 条`;
+      el('badge-security').textContent = `${doc.securityLines.length} 条`;
+      updateProgress(doc);
+
+      const c = doc.counts;
+      let anyOverride = false;
+      [
+        ['statFound', 'found', c.autoFound],
+        ['statHandled', 'handled', c.autoHandled],
+        ['statRemain', 'remain', c.autoRemain],
+      ].forEach(([id, key, autoVal]) => {
+        const inp = el(id);
+        const isOv = state.hazardOverride[key] !== '';
+        if (isOv) anyOverride = true;
+        if (document.activeElement !== inp) inp.value = isOv ? state.hazardOverride[key] : autoVal;
+        inp.className = isOv ? 'override-active' : 'calc-input';
+      });
+      el('hazardStatMode').textContent = anyOverride ? '当前：含手动覆写' : '当前：自动统计';
+      el('hazardStatMode').className = anyOverride ? 'status' : 'status ok';
+
+      let html = `<div class="wp-title">${esc(doc.title)}</div>`;
+      html += '<div class="wp-h1">一、高风险作业开展情况</div>';
+      if (doc.highRiskLines.length) {
+        doc.highRiskLines.forEach((l, i) => {
+          html += `<div class="wp-list-flush">${i + 1}. ${esc(l)}</div>`;
+        });
+      } else {
+        html += '<div class="wp-flush">本月无高风险作业。</div>';
+      }
+
+      html += '<div class="wp-h1">二、隐患治理情况</div>';
+      html += `<div class="wp-flush">本月新发现隐患${c.found}项，处理隐患（含以前发现的未处理隐患）${c.handled}项：</div>`;
+      html += `<div class="wp-flush">现存隐患${c.remain}项及控制措施：</div>`;
+      doc.hazardLines.forEach((l, i) => {
+        html += `<div class="wp-list-nested">${i + 1}. ${esc(l)}</div>`;
+      });
+
+      html += '<div class="wp-h1">三、社会安全四防措施以及风险防控主要工作简述</div>';
+      if (doc.includeIntro) html += `<div class="wp-flush">${esc(FOUR_DEFENSE_INTRO)}</div>`;
+      doc.securityLines.forEach((l, i) => {
+        html += `<div class="wp-list-nested">${i + 1}. ${esc(l)}</div>`;
+      });
+
+      html += '<div class="wp-h1">四、与消防队和警察的沟通及问题和信息反馈情况</div>';
+      html += '<div class="wp-sub-title">1. 与消防队沟通及情况反馈</div>';
+      html += `<div class="wp-sub-body">${esc(doc.fireFull)}</div>`;
+      html += '<div class="wp-sub-title">2. 与警察沟通及情况反馈</div>';
+      html += `<div class="wp-sub-body">${esc(doc.policeFull)}</div>`;
+
+      el('wordPaper').innerHTML = html;
+
+      document.querySelectorAll('#presetBar .preset-btn').forEach((btn) => {
+        btn.classList.toggle('active', state.security.some((s) => s.trim() === btn.dataset.preset));
+      });
+    }
+
+    function renderHighRiskList() {
+      const box = el('highRiskList');
+      if (!state.highRisk.length) {
+        box.innerHTML = '<div class="empty-state">本月暂无高风险作业，点击右上角「新增一条作业」或使用上方 AI 整理添加。</div>';
+        renderMetaAndPreview();
+        return;
+      }
+      box.innerHTML = state.highRisk
+        .map(
+          (item, idx) => `
+          <div class="entry-card" data-hr-idx="${idx}">
+            <div class="entry-head">
+              <div class="entry-idx"><b>${idx + 1}</b>高风险作业条目</div>
+              <div class="quick-actions">
+                <button type="button" class="chip-btn ${item.mode === 'single' ? 'active' : ''}" data-hr-mode="single">单日</button>
+                <button type="button" class="chip-btn ${item.mode === 'range' ? 'active' : ''}" data-hr-mode="range">多日（到）</button>
+                <button type="button" class="skip-btn" data-hr-del="${idx}">删除</button>
+              </div>
+            </div>
+            <div class="form-grid four">
+              <label>${item.mode === 'range' ? '开始日（号）' : '作业日（号）'}<input type="number" min="1" max="31" data-hr-field="startDay" value="${esc(item.startDay)}" /></label>
+              <label class="${item.mode === 'range' ? '' : 'field-disabled'}">结束日（号）<input type="number" min="1" max="31" data-hr-field="endDay" value="${esc(item.endDay)}" ${item.mode === 'range' ? '' : 'disabled'} /></label>
+              <label>配合单位（选填）<input data-hr-field="partner" value="${esc(item.partner)}" placeholder="如：RMC / 外委单位" /></label>
+              <label>补充作业类型（选填）<input data-hr-field="customType" value="${esc(item.customType)}" placeholder="其他特殊作业" /></label>
+            </div>
+            <label class="field-gap">作业内容（保留设备名称、编号及数量）<input data-hr-field="content" value="${esc(item.content)}" /></label>
+            <div class="field-gap">
+              <label>涉及危险作业类型（可多选）</label>
+              <div class="pill-group">
+                ${HAZARD_TYPES.map((t) => `<button type="button" class="pill-opt ${item.types.includes(t) ? 'selected' : ''}" data-hr-type="${t}">${t}</button>`).join('')}
+              </div>
+            </div>
+            <div class="sentence-preview"><small>规范成句预览</small>${idx + 1}. ${esc(formatHighRiskLine(item, state.month))}</div>
+          </div>`
+        )
+        .join('');
+      renderMetaAndPreview();
+    }
+
+    function renderHazardList() {
+      const box = el('hazardList');
+      if (!state.hazards.length) {
+        box.innerHTML = '<div class="empty-state">本月暂无隐患记录，点击右上角「新增一条隐患」或使用上方 AI 整理添加。</div>';
+        renderMetaAndPreview();
+        return;
+      }
+      box.innerHTML = state.hazards
+        .map(
+          (item, idx) => `
+          <div class="entry-card" data-hz-idx="${idx}">
+            <div class="entry-head">
+              <div class="entry-idx"><b>${idx + 1}</b>隐患治理条目<span class="status ok">默认：隐患消除</span></div>
+              <button type="button" class="skip-btn" data-hz-del="${idx}">删除</button>
+            </div>
+            <div class="form-grid two">
+              <label>处理日（号）<input type="number" min="1" max="31" data-hz-field="day" value="${esc(item.day)}" /></label>
+              <label>问题描述（设备编号及故障现象）<input data-hz-field="problem" value="${esc(item.problem)}" /></label>
+            </div>
+            <label class="field-gap">整改措施与测试结果（句末自动追加「，隐患消除。」）<input data-hz-field="action" value="${esc(item.action)}" /></label>
+            <div class="sentence-preview"><small>规范成句预览</small>${idx + 1}. ${esc(formatHazardLine(item, state.month))}</div>
+          </div>`
+        )
+        .join('');
+      renderMetaAndPreview();
+    }
+
+    function renderSecurityList() {
+      const box = el('securityList');
+      if (!state.security.length) {
+        box.innerHTML = '<div class="empty-state">暂无工作条目，可点击上方高频项快捷添加或手动新增。</div>';
+        renderMetaAndPreview();
+        return;
+      }
+      box.innerHTML = state.security
+        .map(
+          (text, idx) => `
+          <div class="entry-card" data-sec-idx="${idx}">
+            <div class="entry-head">
+              <div class="entry-idx"><b>${idx + 1}</b>四防与风险防控条目</div>
+              <button type="button" class="skip-btn" data-sec-del="${idx}">删除</button>
+            </div>
+            <textarea data-sec-text="${idx}" rows="2" placeholder="省略日期，不写已完成/未完成...">${esc(text)}</textarea>
+          </div>`
+        )
+        .join('');
+      renderMetaAndPreview();
+    }
+
+    function renderImportRefPanel(parsed) {
+      const panel = el('importRefPanel');
+      const body = el('importRefBody');
+      const totalRefs =
+        parsed.highRiskRefs.length + parsed.hazardRefs.length + parsed.securityRefs.length;
+      if (!totalRefs) {
+        panel.hidden = true;
+        body.innerHTML = '';
+        return;
+      }
+      const groups = [];
+      if (parsed.highRiskRefs.length) {
+        groups.push(`
+          <div class="import-ref-group">
+            <div class="import-ref-head">
+              <strong>上月第 1 节：高风险作业（${parsed.highRiskRefs.length} 条）</strong>
+              <button type="button" class="skip-btn neutral" data-import-ref="highrisk">作为参考带入 01</button>
+            </div>
+            <ol class="import-ref-list">${parsed.highRiskRefs.map((s) => `<li>${esc(s)}</li>`).join('')}</ol>
+          </div>`);
+      }
+      if (parsed.hazardRefs.length) {
+        groups.push(`
+          <div class="import-ref-group">
+            <div class="import-ref-head">
+              <strong>上月第 2 节：隐患治理（${parsed.hazardRefs.length} 条）</strong>
+              <button type="button" class="skip-btn neutral" data-import-ref="hazard">作为参考带入 02</button>
+            </div>
+            <ol class="import-ref-list">${parsed.hazardRefs.map((s) => `<li>${esc(s)}</li>`).join('')}</ol>
+          </div>`);
+      }
+      if (parsed.securityRefs.length) {
+        groups.push(`
+          <div class="import-ref-group">
+            <div class="import-ref-head">
+              <strong>上月第 3 节：四防与风险防控（${parsed.securityRefs.length} 条）</strong>
+              <button type="button" class="skip-btn neutral" data-import-ref="security">带入 03 列表</button>
+            </div>
+            <ol class="import-ref-list">${parsed.securityRefs.map((s) => `<li>${esc(s)}</li>`).join('')}</ol>
+          </div>`);
+      }
+      el('importRefSummary').textContent = `查看上月提取的可选参考条目（共 ${totalRefs} 条）`;
+      body.innerHTML = groups.join('');
+      panel.hidden = false;
+    }
+
+    function syncClockToForm(showMsg) {
+      const now = getBukharaNow();
+      state.year = now.year;
+      state.month = now.month;
+      el('reportYear').value = state.year;
+      el('reportMonth').value = state.month;
+      el('clockDisplay').textContent = `${now.display}（自动带入 ${now.year} 年 ${now.month} 月）`;
+      renderHighRiskList();
+      renderHazardList();
+      if (showMsg) showToast(`已同步布哈拉当前年月：${now.year} 年 ${now.month} 月`);
+    }
+
+    el('promptHighRisk').value = PROMPTS.highrisk;
+    el('promptHazard').value = PROMPTS.hazard;
+    el('promptSecurity').value = PROMPTS.security;
+    el('fireText').value = state.fireText;
+    el('policeText').value = state.policeText;
+
+    // 页面切换
+    const pageNames = {
+      basic: '基本信息',
+      highrisk: '01 高风险作业',
+      hazard: '02 隐患治理',
+      security: '03 四防与风险防控',
+      preview: '04 消防警察与预览',
+    };
+    function switchPage(pageId) {
+      document.querySelectorAll('.page').forEach((p) => p.classList.toggle('active', p.id === `page-${pageId}`));
+      document.querySelectorAll('.nav-item').forEach((n) => n.classList.toggle('active', n.dataset.page === pageId));
+      el('crumb').textContent = pageNames[pageId] || '';
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+    document.querySelectorAll('.nav-item').forEach((b) => b.addEventListener('click', () => switchPage(b.dataset.page)));
+    document.querySelectorAll('[data-go]').forEach((b) => b.addEventListener('click', () => switchPage(b.dataset.go)));
+    el('jumpPreviewBtn').addEventListener('click', () => {
+      switchPage('preview');
+      setTimeout(() => el('wordPreviewCard').scrollIntoView({ behavior: 'smooth', block: 'start' }), 60);
+    });
+
+    // 基本信息与时钟
+    el('refreshClockBtn').addEventListener('click', () => syncClockToForm(true));
+    el('reportYear').addEventListener('input', (e) => {
+      state.year = e.target.value;
+      renderMetaAndPreview();
+    });
+    el('reportMonth').addEventListener('change', (e) => {
+      state.month = e.target.value;
+      renderHighRiskList();
+      renderHazardList();
+    });
+    el('stationName').addEventListener('input', (e) => {
+      state.station = e.target.value;
+      renderMetaAndPreview();
+    });
+
+    // 导入上月 Word (.docx / .doc)
+    el('previousReportInput').addEventListener('change', async (e) => {
+      const file = e.target.files?.[0];
+      e.target.value = '';
+      if (!file) return;
+      try {
+        const buf = await file.arrayBuffer();
+        const parsed = await globalThis.QhseWord.parsePreviousReport(buf, file.name);
+        lastImportRef = parsed;
+        let updatedSec4 = 0;
+        if (parsed.fireText) {
+          state.fireText = parsed.fireText;
+          el('fireText').value = parsed.fireText;
+          updatedSec4 += 1;
+        }
+        if (parsed.policeText) {
+          state.policeText = parsed.policeText;
+          el('policeText').value = parsed.policeText;
+          updatedSec4 += 1;
+        }
+        if (parsed.station) {
+          state.station = parsed.station;
+          el('stationName').value = parsed.station;
+        }
+        renderImportRefPanel(parsed);
+        renderMetaAndPreview();
+        el('importSource').textContent = `已导入：${file.name}（${parsed.format.toUpperCase()}，已提取第 4 节 ${updatedSec4}/2 项）`;
+        showToast(`已读取 ${file.name}，第 4 节正文已同步`);
+      } catch (err) {
+        el('importSource').textContent = `导入失败：${err.message}`;
+        showToast(`导入失败：${err.message}`);
+      }
+    });
+
+    el('importRefBody').addEventListener('click', (e) => {
+      const target = e.target.dataset.importRef;
+      if (!target || !lastImportRef) return;
+      if (target === 'highrisk' && lastImportRef.highRiskRefs.length) {
+        state.highRisk = lastImportRef.highRiskRefs.map(parseHighRiskSentence);
+        renderHighRiskList();
+        showToast(`已将上月 ${state.highRisk.length} 条高风险作业带入 01 作为参考`);
+      } else if (target === 'hazard' && lastImportRef.hazardRefs.length) {
+        state.hazards = lastImportRef.hazardRefs.map(parseHazardSentence);
+        renderHazardList();
+        showToast(`已将上月 ${state.hazards.length} 条隐患治理带入 02 作为参考`);
+      } else if (target === 'security' && lastImportRef.securityRefs.length) {
+        state.security = [...lastImportRef.securityRefs];
+        renderSecurityList();
+        showToast(`已将上月 ${state.security.length} 条四防工作带入 03`);
+      }
+    });
+
+    // JSON 草稿下载与恢复
+    el('draftBtn').addEventListener('click', () => {
+      const json = serializeDraft(state, {
+        highrisk: el('rawHighRisk').value,
+        hazard: el('rawHazard').value,
+        security: el('rawSecurity').value,
+      });
+      const blob = new Blob([json], { type: 'application/json;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${state.station.trim() || 'WKC3'}站${state.year}年${state.month}月QHSE月报草稿.json`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      showToast('已下载本地 JSON 草稿');
+    });
+
+    el('draftFileInput').addEventListener('change', async (e) => {
+      const file = e.target.files?.[0];
+      e.target.value = '';
+      if (!file) return;
+      try {
+        const text = await file.text();
+        const restored = parseDraft(text);
+        state.year = restored.year || initialNow.year;
+        state.month = restored.month || initialNow.month;
+        state.station = restored.station;
+        state.highRisk = restored.highRisk;
+        state.hazardOverride = restored.hazardOverride;
+        state.hazards = restored.hazards;
+        state.includeIntro = restored.includeIntro;
+        state.security = restored.security;
+        state.fireText = restored.fireText;
+        state.fireDrill = restored.fireDrill;
+        state.policeText = restored.policeText;
+
+        el('reportYear').value = state.year;
+        el('reportMonth').value = state.month;
+        el('stationName').value = state.station;
+        el('includeFourDefenseIntro').checked = state.includeIntro;
+        el('fireText').value = state.fireText;
+        el('fireDrill').value = state.fireDrill;
+        el('policeText').value = state.policeText;
+        el('rawHighRisk').value = restored.rawNotes.highrisk;
+        el('rawHazard').value = restored.rawNotes.hazard;
+        el('rawSecurity').value = restored.rawNotes.security;
+
+        renderHighRiskList();
+        renderHazardList();
+        renderSecurityList();
+        showToast(`已恢复草稿：${file.name}`);
+      } catch (err) {
+        showToast(`恢复草稿失败：${err.message}`);
+      }
+    });
+
+    // AI Prompt 板块交互（01–03，参照周报第 9 节，不自动上传）
+    const aiMap = {
+      highrisk: {
+        raw: 'rawHighRisk',
+        prompt: 'promptHighRisk',
+        manualBox: 'manualPasteHighRisk',
+        manualText: 'manualPasteTextHighRisk',
+      },
+      hazard: {
+        raw: 'rawHazard',
+        prompt: 'promptHazard',
+        manualBox: 'manualPasteHazard',
+        manualText: 'manualPasteTextHazard',
+      },
+      security: {
+        raw: 'rawSecurity',
+        prompt: 'promptSecurity',
+        manualBox: 'manualPasteSecurity',
+        manualText: 'manualPasteTextSecurity',
+      },
+    };
+
+    function applyParsedAi(sec, text) {
+      const items = parseAiOutput(sec, text);
+      if (!items.length) {
+        showToast('未识别到有效条目，请确认粘贴的文本包含整理后的正文');
+        return false;
+      }
+      if (sec === 'highrisk') {
+        state.highRisk = items;
+        renderHighRiskList();
+      } else if (sec === 'hazard') {
+        state.hazards = items;
+        renderHazardList();
+      } else if (sec === 'security') {
+        state.security = items;
+        renderSecurityList();
+      }
+      showToast(`已解析并拆条填入 ${items.length} 条，请人工复核`);
+      return true;
+    }
+
+    document.querySelectorAll('[data-copy-prompt]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const sec = btn.dataset.copyPrompt;
+        const raw = el(aiMap[sec].raw).value.trim();
+        if (!raw) {
+          showToast('请先把杂乱记录粘贴到“原始杂乱记录”');
+          return;
+        }
+        if (
+          !window.confirm(
+            '外部免费网页版需要你手动粘贴并发送。请确认原始记录允许对外发送，是否复制完整 Prompt 与原始记录并打开网页版？'
+          )
+        ) {
+          return;
+        }
+        const payload = `${PROMPTS[sec]}\n\n以下是待筛选整理的原始记录：\n${raw}`;
+        let copied = copyTextFallback(payload);
+        if (!copied && navigator.clipboard && navigator.clipboard.writeText) {
+          try {
+            await navigator.clipboard.writeText(payload);
+            copied = true;
+          } catch {
+            copied = false;
+          }
+        }
+        if (copied) {
+          window.open('https://chatgpt.com/', '_blank', 'noopener,noreferrer');
+          showToast('Prompt＋原始记录已复制，请在免费网页版直接粘贴发送');
+        } else {
+          const promptTa = el(aiMap[sec].prompt);
+          promptTa.value = payload;
+          promptTa.closest('details').open = true;
+          promptTa.focus();
+          promptTa.select();
+          showToast('自动复制被浏览器拦截，完整内容已选中，请按 ⌘C / Ctrl+C');
+        }
+      });
+    });
+
+    document.querySelectorAll('[data-paste-ai]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const sec = btn.dataset.pasteAi;
+        try {
+          if (!navigator.clipboard || !navigator.clipboard.readText) {
+            throw new Error('浏览器未开放剪贴板读取');
+          }
+          const text = await navigator.clipboard.readText();
+          if (!text.trim()) throw new Error('剪贴板没有文字');
+          applyParsedAi(sec, text);
+        } catch {
+          const box = el(aiMap[sec].manualBox);
+          box.hidden = false;
+          el(aiMap[sec].manualText).focus();
+          showToast('无法直接读取剪贴板，请在下方输入框粘贴后点击解析');
+        }
+      });
+    });
+
+    document.querySelectorAll('[data-apply-manual]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const sec = btn.dataset.applyManual;
+        const ta = el(aiMap[sec].manualText);
+        if (applyParsedAi(sec, ta.value)) {
+          ta.value = '';
+          el(aiMap[sec].manualBox).hidden = true;
+        }
+      });
+    });
+
+    document.querySelectorAll('[data-close-manual]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        el(aiMap[btn.dataset.closeManual].manualBox).hidden = true;
+      });
+    });
+
+    document.querySelectorAll('[data-clear-raw]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        el(aiMap[btn.dataset.clearRaw].raw).value = '';
+        showToast('已清空原始记录');
+      });
+    });
+
+    // 01 高风险作业
+    el('addHighRiskBtn').addEventListener('click', () => {
+      state.highRisk.push({
+        mode: 'single',
+        startDay: '',
+        endDay: '',
+        partner: '',
+        content: '',
+        types: ['高处作业'],
+        customType: '',
+      });
+      renderHighRiskList();
+    });
+    el('highRiskList').addEventListener('click', (e) => {
+      const card = e.target.closest('[data-hr-idx]');
+      if (!card) return;
+      const idx = Number(card.dataset.hrIdx);
+      if (e.target.dataset.hrDel !== undefined) {
+        state.highRisk.splice(idx, 1);
+        renderHighRiskList();
+        return;
+      }
+      if (e.target.dataset.hrMode) {
+        state.highRisk[idx].mode = e.target.dataset.hrMode;
+        renderHighRiskList();
+        return;
+      }
+      if (e.target.dataset.hrType) {
+        const t = e.target.dataset.hrType;
+        const arr = state.highRisk[idx].types;
+        const pos = arr.indexOf(t);
+        if (pos >= 0) arr.splice(pos, 1);
+        else arr.push(t);
+        renderHighRiskList();
+      }
+    });
+    el('highRiskList').addEventListener('input', (e) => {
+      const card = e.target.closest('[data-hr-idx]');
+      if (!card || !e.target.dataset.hrField) return;
+      const idx = Number(card.dataset.hrIdx);
+      state.highRisk[idx][e.target.dataset.hrField] = e.target.value;
+      card.querySelector('.sentence-preview').innerHTML = `<small>规范成句预览</small>${idx + 1}. ${esc(formatHighRiskLine(state.highRisk[idx], state.month))}`;
+      renderMetaAndPreview();
+    });
+
+    // 02 隐患治理
+    ['Found', 'Handled', 'Remain'].forEach((k) => {
+      el(`stat${k}`).addEventListener('input', (e) => {
+        state.hazardOverride[k.toLowerCase()] = e.target.value;
+        renderMetaAndPreview();
+      });
+    });
+    el('resetHazardStatsBtn').addEventListener('click', () => {
+      state.hazardOverride = { found: '', handled: '', remain: '' };
+      renderMetaAndPreview();
+      showToast('已恢复自动统计');
+    });
+    el('addHazardBtn').addEventListener('click', () => {
+      state.hazards.push({ day: '', problem: '', action: '' });
+      renderHazardList();
+    });
+    el('hazardList').addEventListener('click', (e) => {
+      const card = e.target.closest('[data-hz-idx]');
+      if (!card) return;
+      if (e.target.dataset.hzDel !== undefined) {
+        state.hazards.splice(Number(card.dataset.hzIdx), 1);
+        renderHazardList();
+      }
+    });
+    el('hazardList').addEventListener('input', (e) => {
+      const card = e.target.closest('[data-hz-idx]');
+      if (!card || !e.target.dataset.hzField) return;
+      const idx = Number(card.dataset.hzIdx);
+      state.hazards[idx][e.target.dataset.hzField] = e.target.value;
+      card.querySelector('.sentence-preview').innerHTML = `<small>规范成句预览</small>${idx + 1}. ${esc(formatHazardLine(state.hazards[idx], state.month))}`;
+      renderMetaAndPreview();
+    });
+
+    // 03 四防与风险防控
+    el('includeFourDefenseIntro').addEventListener('change', (e) => {
+      state.includeIntro = e.target.checked;
+      renderMetaAndPreview();
+    });
+    el('presetBar').addEventListener('click', (e) => {
+      const btn = e.target.closest('.preset-btn');
+      if (!btn) return;
+      const text = btn.dataset.preset;
+      const idx = state.security.findIndex((s) => s.trim() === text);
+      if (idx >= 0) state.security.splice(idx, 1);
+      else state.security.push(text);
+      renderSecurityList();
+    });
+    el('addSecurityBtn').addEventListener('click', () => {
+      state.security.push('');
+      renderSecurityList();
+    });
+    el('securityList').addEventListener('click', (e) => {
+      if (e.target.dataset.secDel !== undefined) {
+        state.security.splice(Number(e.target.dataset.secDel), 1);
+        renderSecurityList();
+      }
+    });
+    el('securityList').addEventListener('input', (e) => {
+      if (e.target.dataset.secText !== undefined) {
+        state.security[Number(e.target.dataset.secText)] = e.target.value;
+        renderMetaAndPreview();
+      }
+    });
+
+    // 04 第 4 节
+    el('toggleFireEditBtn').addEventListener('click', () => {
+      const ta = el('fireText');
+      ta.readOnly = !ta.readOnly;
+      el('toggleFireEditBtn').textContent = ta.readOnly ? '✎ 解锁编辑默认正文' : '✓ 锁定正文';
+      if (!ta.readOnly) ta.focus();
+    });
+    el('resetFireBtn').addEventListener('click', () => {
+      state.fireText = DEFAULT_FIRE;
+      el('fireText').value = DEFAULT_FIRE;
+      renderMetaAndPreview();
+      showToast('已恢复消防沟通默认正文');
+    });
+    el('fireText').addEventListener('input', (e) => {
+      state.fireText = e.target.value;
+      renderMetaAndPreview();
+    });
+    el('fireDrill').addEventListener('input', (e) => {
+      state.fireDrill = e.target.value;
+      renderMetaAndPreview();
+    });
+
+    el('togglePoliceEditBtn').addEventListener('click', () => {
+      const ta = el('policeText');
+      ta.readOnly = !ta.readOnly;
+      el('togglePoliceEditBtn').textContent = ta.readOnly ? '✎ 解锁编辑默认正文' : '✓ 锁定正文';
+      if (!ta.readOnly) ta.focus();
+    });
+    el('resetPoliceBtn').addEventListener('click', () => {
+      state.policeText = DEFAULT_POLICE;
+      el('policeText').value = DEFAULT_POLICE;
+      renderMetaAndPreview();
+      showToast('已恢复警察沟通默认正文');
+    });
+    el('policeText').addEventListener('input', (e) => {
+      state.policeText = e.target.value;
+      renderMetaAndPreview();
+    });
+
+    // 复制纯文本 & 导出高保真 Word
+    el('copyPlainTextBtn').addEventListener('click', async () => {
+      const text = buildPlainText(buildDocumentModel(state, initialNow.year));
+      let copied = copyTextFallback(text);
+      if (!copied && navigator.clipboard && navigator.clipboard.writeText) {
+        try {
+          await navigator.clipboard.writeText(text);
+          copied = true;
+        } catch {
+          copied = false;
+        }
+      }
+      showToast(copied ? '已复制全篇纯文本（无前置圆点），可直接粘贴进 Word' : '复制失败，请检查浏览器剪贴板权限');
+    });
+
+    async function handleExportDocx() {
+      try {
+        const doc = buildDocumentModel(state, initialNow.year);
+        const bytes = await globalThis.QhseWord.buildDocxBuffer(doc);
+        const blob = new Blob([bytes], {
+          type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = doc.filename;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+        showToast(`已生成：${doc.filename}`);
+      } catch (err) {
+        showToast(`生成 Word 失败：${err.message}`);
+      }
+    }
+    el('exportBtn').addEventListener('click', handleExportDocx);
+    el('exportBtn2').addEventListener('click', handleExportDocx);
+
+    // 新建下一月报告
+    el('newMonthBtn').addEventListener('click', () => {
+      if (
+        (state.highRisk.length || state.hazards.length || state.security.length || state.fireDrill.trim()) &&
+        !window.confirm('新建下一月报告将清空本月填写的 01–03 条目和消防演练补充（保留站场名与第 4 节默认正文），请先下载草稿。是否继续？')
+      ) {
+        return;
+      }
+      let m = Number(state.month) + 1;
+      let y = Number(state.year);
+      if (m > 12) {
+        m = 1;
+        y += 1;
+      }
+      state.month = String(m);
+      state.year = String(y);
+      state.highRisk = [];
+      state.hazards = [];
+      state.hazardOverride = { found: '', handled: '', remain: '' };
+      state.security = [];
+      state.fireDrill = '';
+      el('reportYear').value = state.year;
+      el('reportMonth').value = state.month;
+      el('fireDrill').value = '';
+      el('rawHighRisk').value = '';
+      el('rawHazard').value = '';
+      el('rawSecurity').value = '';
+      renderHighRiskList();
+      renderHazardList();
+      renderSecurityList();
+      showToast(`已切换至 ${y} 年 ${m} 月`);
+    });
+
+    syncClockToForm(false);
+    renderSecurityList();
+  }
+
+  if (typeof document !== 'undefined' && document.getElementById('nav')) {
+    initApp();
+  }
+})();
