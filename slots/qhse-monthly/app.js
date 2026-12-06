@@ -66,17 +66,27 @@ X月X日，处理XXX问题，XXX（整改措施）后XXX（测试/恢复结果�
 
   function sanitizePlainLine(text) {
     return String(text ?? '')
-      .replace(/\*\*/g, '')
-      .replace(/^\s*[•·\-*]+\s*/, '')
+      .replace(/\r\n/g, '\n')
+      .split('\n')
+      .map((line) =>
+        line
+          .replace(/^\s*(?:#{1,6}\s+|>\s+|[•·\-*]+\s*)/, '')
+          .replace(/\*\*/g, '')
+          .replace(/__/g, '')
+          .replace(/[*`]/g, '')
+          .trimEnd()
+      )
+      .join('\n')
       .trim();
   }
 
   function formatHighRiskLine(item, month) {
     const m = String(month || '').trim() || 'X';
-    const datePart =
-      item.mode === 'range' && String(item.endDay || '').trim()
-        ? `${m}月${String(item.startDay || '').trim() || 'X'}日到${m}月${String(item.endDay).trim()}日`
-        : `${m}月${String(item.startDay || '').trim() || 'X'}日`;
+    const sm = String(item.startMonth || '').trim() || m;
+    const em = String(item.endMonth || '').trim() || m;
+    const sd = String(item.startDay || '').trim() || 'X';
+    const ed = String(item.endDay || '').trim();
+    const datePart = item.mode === 'range' && ed ? `${sm}月${sd}日到${em}月${ed}日` : `${sm}月${sd}日`;
     const partner = String(item.partner || '').trim();
     const partnerPart = partner ? `配合${partner.replace(/^配合/, '')}，` : '';
     const rawContent = String(item.content || '').trim();
@@ -84,12 +94,12 @@ X月X日，处理XXX问题，XXX（整改措施）后XXX（测试/恢复结果�
     const types = Array.isArray(item.types) ? item.types.filter(Boolean) : [];
     const customType = String(item.customType || '').trim();
     const allTypes = [...types, ...(customType ? [customType] : [])];
-    const typePart = allTypes.length ? `涉及${allTypes.join('、')}` : '涉及XXX作业';
-    return `${datePart}，${partnerPart}${contentPart}，${typePart}，作业之前已办理危险作业许可，按照规范要求进行作业。`;
+    const typePart = allTypes.length ? `，涉及${allTypes.join('、')}` : '';
+    return `${datePart}，${partnerPart}${contentPart}${typePart}，作业之前已办理危险作业许可，按照规范要求进行作业。`;
   }
 
   function formatHazardLine(item, month) {
-    const m = String(month || '').trim() || 'X';
+    const m = String(item.month || month || '').trim() || 'X';
     const datePart = `${m}月${String(item.day || '').trim() || 'X'}日`;
     const rawProblem = String(item.problem || '').trim();
     const prob = rawProblem ? `处理${rawProblem.replace(/^处理/, '')}` : '处理XXX问题';
@@ -97,7 +107,7 @@ X月X日，处理XXX问题，XXX（整改措施）后XXX（测试/恢复结果�
       .trim()
       .replace(/[，,、；;。]*隐患消除[。.]?$/, '')
       .replace(/[。；，,]+$/, '');
-    return `${datePart}，${prob}，${act || '整改后测试正常'}，隐患消除。`;
+    return act ? `${datePart}，${prob}，${act}，隐患消除。` : `${datePart}，${prob}，隐患消除。`;
   }
 
   function getHazardCounts(hazards, hazardOverride) {
@@ -176,7 +186,9 @@ X月X日，处理XXX问题，XXX（整改措施）后XXX（测试/恢复结果�
   function parseHighRiskSentence(line) {
     const item = {
       mode: 'single',
+      startMonth: '',
       startDay: '',
+      endMonth: '',
       endDay: '',
       partner: '',
       content: '',
@@ -184,16 +196,19 @@ X月X日，处理XXX问题，XXX（整改措施）后XXX（测试/恢复结果�
       customType: '',
     };
     let rest = line;
-    const rangeMatch = rest.match(/^(?:\d+月)?(\d{1,2})日\s*(?:到|至|-|—|~)\s*(?:\d+月)?(\d{1,2})日[，,\s]*/);
-    const singleMatch = rest.match(/^(?:\d+月)?(\d{1,2})日[，,\s]*/);
+    const rangeMatch = rest.match(/^(?:(\d{1,2})月)?(\d{1,2})日\s*(?:到|至|-|—|~)\s*(?:(\d{1,2})月)?(\d{1,2})日[，,\s]*/);
+    const singleMatch = rest.match(/^(?:(\d{1,2})月)?(\d{1,2})日[，,\s]*/);
     if (rangeMatch) {
       item.mode = 'range';
-      item.startDay = rangeMatch[1];
-      item.endDay = rangeMatch[2];
+      item.startMonth = rangeMatch[1] ? String(Number(rangeMatch[1])) : '';
+      item.startDay = String(Number(rangeMatch[2]));
+      item.endMonth = rangeMatch[3] ? String(Number(rangeMatch[3])) : item.startMonth;
+      item.endDay = String(Number(rangeMatch[4]));
       rest = rest.slice(rangeMatch[0].length);
     } else if (singleMatch) {
       item.mode = 'single';
-      item.startDay = singleMatch[1];
+      item.startMonth = singleMatch[1] ? String(Number(singleMatch[1])) : '';
+      item.startDay = String(Number(singleMatch[2]));
       rest = rest.slice(singleMatch[0].length);
     }
 
@@ -224,16 +239,16 @@ X月X日，处理XXX问题，XXX（整改措施）后XXX（测试/恢复结果�
     }
 
     item.content = rest.replace(/^开展/, '').replace(/[，,。]+$/, '').trim();
-    if (!item.types.length && !item.customType) item.types = ['高处作业'];
     return item;
   }
 
   function parseHazardSentence(line) {
-    const item = { day: '', problem: '', action: '' };
+    const item = { month: '', day: '', problem: '', action: '' };
     let rest = line.replace(/[，,、；;。]*隐患消除[。.]?$/, '').trim();
-    const dateMatch = rest.match(/^(?:\d+月)?(\d{1,2})日[，,\s]*/);
+    const dateMatch = rest.match(/^(?:(\d{1,2})月)?(\d{1,2})日[，,\s]*/);
     if (dateMatch) {
-      item.day = dateMatch[1];
+      item.month = dateMatch[1] ? String(Number(dateMatch[1])) : '';
+      item.day = String(Number(dateMatch[2]));
       rest = rest.slice(dateMatch[0].length);
     }
     const commaIdx = rest.search(/[，,]/);
@@ -886,11 +901,13 @@ X月X日，处理XXX问题，XXX（整改措施）后XXX（测试/恢复结果�
     el('addHighRiskBtn').addEventListener('click', () => {
       state.highRisk.push({
         mode: 'single',
+        startMonth: '',
         startDay: '',
+        endMonth: '',
         endDay: '',
         partner: '',
         content: '',
-        types: ['高处作业'],
+        types: [],
         customType: '',
       });
       renderHighRiskList();
@@ -929,10 +946,20 @@ X月X日，处理XXX问题，XXX（整改措施）后XXX（测试/恢复结果�
 
     // 02 隐患治理
     ['Found', 'Handled', 'Remain'].forEach((k) => {
-      el(`stat${k}`).addEventListener('input', (e) => {
-        state.hazardOverride[k.toLowerCase()] = e.target.value;
+      const inp = el(`stat${k}`);
+      const key = k.toLowerCase();
+      inp.addEventListener('input', (e) => {
+        const val = e.target.value;
+        state.hazardOverride[key] = val;
         renderMetaAndPreview();
+        if (val === '') {
+          const counts = getHazardCounts(state.hazards, state.hazardOverride);
+          const autoVal = counts[`auto${k}`];
+          inp.value = String(autoVal);
+          inp.select();
+        }
       });
+      inp.addEventListener('blur', () => renderMetaAndPreview());
     });
     el('resetHazardStatsBtn').addEventListener('click', () => {
       state.hazardOverride = { found: '', handled: '', remain: '' };

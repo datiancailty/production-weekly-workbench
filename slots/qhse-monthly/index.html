@@ -70,7 +70,7 @@
             <div class="form-grid two">
               <label>
                 年份（自动读取，可手填任意年份）
-                <input id="reportYear" type="number" min="2020" max="2099" />
+                <input id="reportYear" type="number" step="1" />
               </label>
               <label>
                 月份
@@ -261,7 +261,6 @@
                 <button type="button" class="skip-btn" data-clear-raw="security">清空原始记录</button>
               </div>
             </div>
-            <div class="ai-privacy"><b>使用方式：</b>按钮会一次复制「下方完整 Prompt ＋ 你的原始记录」，无需手动拼接；请先确认原始记录允许外发。</div>
             <details class="prompt-panel">
               <summary>查看本节实际使用的完整 Prompt</summary>
               <label>固定整理要求<textarea id="promptSecurity" class="prompt-text" readonly></textarea></label>

@@ -1099,72 +1099,78 @@ textarea[readonly] {
 
 .word-paper {
   width: 794px;
-  min-height: 1040px;
+  min-height: 1123px;
   margin: 0 auto;
   background: #ffffff;
   box-shadow: var(--shadow-paper);
   padding: 72px 84px;
   color: #000000;
-  font-family: "Songti SC", SimSun, "STSong", serif;
-  font-size: 15.5px;
-  line-height: 1.95;
+  font-family: "SimSun", "Songti SC", "STSong", serif;
+  font-size: 16px;
+  line-height: 1.75;
 }
 
 .wp-title {
   text-align: center;
-  font-family: "PingFang SC", "Microsoft YaHei", "Heiti SC", sans-serif;
-  font-size: 23px;
+  font-family: "SimHei", "Heiti SC", "PingFang SC", "Microsoft YaHei", sans-serif;
+  font-size: 24px;
   font-weight: 500;
-  margin: 0 0 34px;
+  margin: 0 0 32px;
   letter-spacing: 0.4px;
 }
 
-/* 一级标题：与真实 Word 一致，有首行缩进（1.4em）且黑体加粗 */
+/* 一级标题：与导出 Word 一致，SimHei 12pt 加粗、首行缩进 1.4em (22.4px = 336 twips) */
 .wp-h1 {
-  font-family: "Heiti SC", "SimHei", "Microsoft YaHei", sans-serif;
-  font-size: 15px;
+  font-family: "SimHei", "Heiti SC", "Microsoft YaHei", sans-serif;
+  font-size: 16px;
   font-weight: 700;
   margin: 16px 0 8px;
-  padding-left: 1.4em;
+  padding-left: 0;
+  text-indent: 22.4px;
 }
 
 /* 紧跟一级标题的顶格段落（二、隐患统计两行 & 三、四防导语） */
 .wp-flush {
   margin: 0 0 6px;
   padding-left: 0;
+  text-indent: 0;
   text-align: justify;
+  white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
 
-/* 第一节编号列表：编号 1. 顶格对齐，换行的正文对齐在首字下 */
+/* 第一节编号列表：编号 1. 顶格对齐，换行的正文对齐在首字下 (25.6px = 384 twips) */
 .wp-list-flush {
   margin: 0 0 6px;
-  padding-left: 1.6em;
-  text-indent: -1.6em;
+  padding-left: 25.6px;
+  text-indent: -25.6px;
   text-align: justify;
+  white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
 
-/* 第二、三节编号列表：整体嵌套缩进在导语下方（2.8em 左缩进 + 1.6em 悬挂） */
+/* 第二、三节编号列表：整体嵌套缩进在导语下方 (44.8px = 672 twips, -25.6px = 384 twips) */
 .wp-list-nested {
   margin: 0 0 6px;
-  padding-left: 2.8em;
-  text-indent: -1.6em;
+  padding-left: 44.8px;
+  text-indent: -25.6px;
   text-align: justify;
+  white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
 
-/* 第四节子标题 1. / 2. 顶格，下方正文对齐子标题首字 */
+/* 第四节子标题 1. / 2. 顶格，下方正文对齐子标题首字 (25.6px = 384 twips) */
 .wp-sub-title {
   margin: 6px 0 4px;
-  padding-left: 1.6em;
-  text-indent: -1.6em;
+  padding-left: 25.6px;
+  text-indent: -25.6px;
 }
 
 .wp-sub-body {
   margin: 0 0 8px;
-  padding-left: 1.6em;
+  padding-left: 25.6px;
   text-align: justify;
+  white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
 

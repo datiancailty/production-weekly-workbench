@@ -31,6 +31,8 @@
 
   function makeParagraph(text, options) {
     const {
+      pStyle = 'Normal',
+      outlineLvl = null,
       jc = 'both',
       before = 0,
       after = 120,
@@ -38,20 +40,22 @@
       left = 0,
       hanging = 0,
       firstLine = 0,
-      eastAsia = '宋体',
-      ascii = 'Times New Roman',
+      eastAsia = 'SimSun',
+      ascii = 'SimSun',
       sz = 24,
       bold = false,
     } = options;
 
-    const indAttrs = [];
-    if (left) indAttrs.push(`w:left="${left}"`);
+    const indAttrs = [`w:left="${left}"`];
     if (hanging) indAttrs.push(`w:hanging="${hanging}"`);
-    if (firstLine) indAttrs.push(`w:firstLine="${firstLine}"`);
-    const indTag = indAttrs.length ? `<w:ind ${indAttrs.join(' ')}/>` : '<w:ind w:left="0" w:firstLine="0"/>';
+    else indAttrs.push(`w:firstLine="${firstLine}"`);
+    const indTag = `<w:ind ${indAttrs.join(' ')}/>`;
 
+    const outlineTag = outlineLvl !== null ? `<w:outlineLvl w:val="${outlineLvl}"/>` : '';
     const pPr =
       '<w:pPr>' +
+      `<w:pStyle w:val="${pStyle}"/>` +
+      outlineTag +
       `<w:spacing w:before="${before}" w:after="${after}" w:line="${line}" w:lineRule="auto"/>` +
       indTag +
       `<w:jc w:val="${jc}"/>` +
@@ -69,46 +73,65 @@
     return `<w:p>${pPr}${runs}</w:p>`;
   }
 
-  // Paragraph presets strictly aligned with the A4 preview indentation hierarchy:
-  // - Title: centered, Microsoft YaHei 18pt (36 half-pts)
-  // - H1: SimHei bold 12pt (24 half-pts), first-line indent 1.4em (336 twips)
-  // - Flush: SimSun 12pt, left=0 (02 stats lines, 03 intro, empty fallback)
+  // Paragraph presets aligned with qhse-monthly-ui-preview.html A4 preview:
+  // - Title: centered, SimHei 18pt (36 half-pts), Title style
+  // - H1: SimHei bold 12pt (24 half-pts), Heading1 (outlineLvl=0), first-line indent 1.4em (336 twips)
+  // - Flush: SimSun 12pt, left=0 firstLine=0 (02 stats two lines, 03 intro, empty fallback)
   // - 01 list: SimSun 12pt, flush hanging indent (left=384, hanging=384 => 1.6em)
   // - 02/03 list: SimSun 12pt, nested hanging indent (left=672, hanging=384 => 2.8em / -1.6em)
-  // - 04 sub-title: SimSun 12pt, flush hanging indent (left=384, hanging=384)
-  // - 04 sub-body: SimSun 12pt, aligned to sub-title first char (left=384)
+  // - 04 sub-title: SimSun 12pt, Heading2 (outlineLvl=1), flush hanging indent (left=384, hanging=384)
+  // - 04 sub-body: SimSun 12pt, aligned to sub-title first char (left=384, firstLine=0)
   function buildDocumentXml(doc) {
     const paragraphs = [];
 
     paragraphs.push(
       makeParagraph(doc.title, {
+        pStyle: 'Title',
         jc: 'center',
         before: 0,
         after: 480,
         line: 360,
-        eastAsia: '微软雅黑',
-        ascii: '微软雅黑',
+        left: 0,
+        firstLine: 0,
+        eastAsia: 'SimHei',
+        ascii: 'SimHei',
         sz: 36,
         bold: false,
       })
     );
 
     const h1Style = {
+      pStyle: 'Heading1',
+      outlineLvl: 0,
       jc: 'left',
       before: 240,
       after: 120,
       line: 420,
+      left: 0,
       firstLine: 336,
-      eastAsia: '黑体',
-      ascii: 'Times New Roman',
+      eastAsia: 'SimHei',
+      ascii: 'SimHei',
       sz: 24,
       bold: true,
     };
-    const flushStyle = { jc: 'both', before: 0, after: 100, line: 420, left: 0 };
-    const listFlushStyle = { jc: 'both', before: 0, after: 100, line: 420, left: 384, hanging: 384 };
-    const listNestedStyle = { jc: 'both', before: 0, after: 100, line: 420, left: 672, hanging: 384 };
-    const subTitleStyle = { jc: 'left', before: 100, after: 60, line: 420, left: 384, hanging: 384 };
-    const subBodyStyle = { jc: 'both', before: 0, after: 120, line: 420, left: 384 };
+    const flushStyle = { pStyle: 'Normal', jc: 'both', before: 0, after: 100, line: 420, left: 0, firstLine: 0 };
+    const listFlushStyle = { pStyle: 'Normal', jc: 'both', before: 0, after: 100, line: 420, left: 384, hanging: 384 };
+    const listNestedStyle = { pStyle: 'Normal', jc: 'both', before: 0, after: 100, line: 420, left: 672, hanging: 384 };
+    const subTitleStyle = {
+      pStyle: 'Heading2',
+      outlineLvl: 1,
+      jc: 'left',
+      before: 100,
+      after: 60,
+      line: 420,
+      left: 384,
+      hanging: 384,
+      eastAsia: 'SimSun',
+      ascii: 'SimSun',
+      sz: 24,
+      bold: false,
+    };
+    const subBodyStyle = { pStyle: 'Normal', jc: 'both', before: 0, after: 120, line: 420, left: 384, firstLine: 0 };
 
     // 一、高风险作业开展情况
     paragraphs.push(makeParagraph('一、高风险作业开展情况', h1Style));
@@ -156,7 +179,7 @@
       paragraphs.join('') +
       '<w:sectPr>' +
       '<w:pgSz w:w="11906" w:h="16838"/>' +
-      '<w:pgMar w:top="1247" w:right="1417" w:bottom="1247" w:left="1417" w:header="851" w:footer="992" w:gutter="0"/>' +
+      '<w:pgMar w:top="1080" w:right="1260" w:bottom="1080" w:left="1260" w:header="851" w:footer="992" w:gutter="0"/>' +
       '</w:sectPr>' +
       '</w:body>' +
       '</w:document>'
@@ -189,13 +212,31 @@
     '<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">' +
     '<w:docDefaults>' +
     '<w:rPrDefault><w:rPr>' +
-    '<w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman" w:eastAsia="宋体" w:cs="Times New Roman"/>' +
+    '<w:rFonts w:ascii="SimSun" w:hAnsi="SimSun" w:eastAsia="SimSun" w:cs="SimSun"/>' +
     '<w:sz w:val="24"/><w:szCs w:val="24"/>' +
     '</w:rPr></w:rPrDefault>' +
     '<w:pPrDefault><w:pPr><w:spacing w:line="420" w:lineRule="auto"/></w:pPr></w:pPrDefault>' +
     '</w:docDefaults>' +
     '<w:style w:type="paragraph" w:default="1" w:styleId="Normal">' +
     '<w:name w:val="Normal"/>' +
+    '</w:style>' +
+    '<w:style w:type="paragraph" w:styleId="Title">' +
+    '<w:name w:val="Title"/>' +
+    '<w:basedOn w:val="Normal"/>' +
+    '<w:pPr><w:jc w:val="center"/><w:spacing w:before="0" w:after="480" w:line="360" w:lineRule="auto"/></w:pPr>' +
+    '<w:rPr><w:rFonts w:ascii="SimHei" w:hAnsi="SimHei" w:eastAsia="SimHei" w:cs="SimHei"/><w:sz w:val="36"/><w:szCs w:val="36"/></w:rPr>' +
+    '</w:style>' +
+    '<w:style w:type="paragraph" w:styleId="Heading1">' +
+    '<w:name w:val="heading 1"/>' +
+    '<w:basedOn w:val="Normal"/>' +
+    '<w:pPr><w:outlineLvl w:val="0"/><w:ind w:left="0" w:firstLine="336"/><w:spacing w:before="240" w:after="120" w:line="420" w:lineRule="auto"/></w:pPr>' +
+    '<w:rPr><w:rFonts w:ascii="SimHei" w:hAnsi="SimHei" w:eastAsia="SimHei" w:cs="SimHei"/><w:b/><w:bCs/><w:sz w:val="24"/><w:szCs w:val="24"/></w:rPr>' +
+    '</w:style>' +
+    '<w:style w:type="paragraph" w:styleId="Heading2">' +
+    '<w:name w:val="heading 2"/>' +
+    '<w:basedOn w:val="Normal"/>' +
+    '<w:pPr><w:outlineLvl w:val="1"/><w:ind w:left="384" w:hanging="384"/><w:spacing w:before="100" w:after="60" w:line="420" w:lineRule="auto"/></w:pPr>' +
+    '<w:rPr><w:rFonts w:ascii="SimSun" w:hAnsi="SimSun" w:eastAsia="SimSun" w:cs="SimSun"/><w:sz w:val="24"/><w:szCs w:val="24"/></w:rPr>' +
     '</w:style>' +
     '</w:styles>';
 
@@ -285,21 +326,45 @@
         continue;
       }
 
-      if (/^一[、.．\s]*高风险作业/.test(line)) {
+      // Recognize chapter headings with or without literal numbering (compatible with Word w:numPr).
+      if (/^(?:一[、.．\s]*|\d+[.、．\s]*)?高风险作业/.test(line)) {
         section = 1;
+        sec4Sub = 0;
         continue;
       }
-      if (/^二[、.．\s]*隐患治理/.test(line)) {
+      if (/^(?:二[、.．\s]*|\d+[.、．\s]*)?隐患治理/.test(line)) {
         section = 2;
+        sec4Sub = 0;
         continue;
       }
-      if (/^三[、.．\s]*社会安全四防/.test(line)) {
+      if (/^(?:三[、.．\s]*|\d+[.、．\s]*)?社会安全四防/.test(line)) {
         section = 3;
+        sec4Sub = 0;
         continue;
       }
-      if (/^四[、.．\s]*与消防队和警察/.test(line)) {
+      if (/^(?:四[、.．\s]*|\d+[.、．\s]*)?与消防队和警察/.test(line)) {
         section = 4;
         sec4Sub = 0;
+        continue;
+      }
+
+      // Recognize Section 4 sub-headings directly by title, independent of literal numbering or w:numPr.
+      if (/^(?:\d+[.、．\s]*|（\d+）\s*|\(\d+\)\s*)?与消防队沟通/.test(line)) {
+        section = 4;
+        sec4Sub = 1;
+        const tail = line
+          .replace(/^(?:\d+[.、．\s]*|（\d+）\s*|\(\d+\)\s*)?与消防队沟通(?:及情况反馈)?[：:\s]*/, '')
+          .trim();
+        if (tail) fireLines.push(tail);
+        continue;
+      }
+      if (/^(?:\d+[.、．\s]*|（\d+）\s*|\(\d+\)\s*)?与警察沟通/.test(line)) {
+        section = 4;
+        sec4Sub = 2;
+        const tail = line
+          .replace(/^(?:\d+[.、．\s]*|（\d+）\s*|\(\d+\)\s*)?与警察沟通(?:及情况反馈)?[：:\s]*/, '')
+          .trim();
+        if (tail) policeLines.push(tail);
         continue;
       }
 
@@ -316,18 +381,6 @@
         const cleaned = stripLeadingNumber(line);
         if (cleaned) result.securityRefs.push(cleaned);
       } else if (section === 4) {
-        if (/^(?:1[.、．\s]*)?与消防队沟通/.test(line)) {
-          sec4Sub = 1;
-          const tail = line.replace(/^(?:1[.、．\s]*)?与消防队沟通(?:及情况反馈)?[：:\s]*/, '').trim();
-          if (tail) fireLines.push(tail);
-          continue;
-        }
-        if (/^(?:2[.、．\s]*)?与警察沟通/.test(line)) {
-          sec4Sub = 2;
-          const tail = line.replace(/^(?:2[.、．\s]*)?与警察沟通(?:及情况反馈)?[：:\s]*/, '').trim();
-          if (tail) policeLines.push(tail);
-          continue;
-        }
         if (sec4Sub === 1) fireLines.push(line);
         else if (sec4Sub === 2) policeLines.push(line);
       }
