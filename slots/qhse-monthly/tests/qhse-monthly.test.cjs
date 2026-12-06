@@ -195,7 +195,7 @@ test('plain text strips leading bullets/markdown per line and year input allows 
     hazards: [{ day: '5', problem: '测试阀门松动问题', action: '紧固后复测正常' }],
     includeIntro: true,
     security: ['• **对站内卫星电话进行充电测试，工作正常。**'],
-    fireText: '第一行合成。\n• 第二行合成。\n* 第三行合成。\n- 第四行合成。',
+    fireText: '第一行\n• 第二行\n3. 保留编号\n+ 新增巡检\n_跟踪复核_\n> - 嵌套检查',
     fireDrill: '开展了合成区消防实战演练。',
     policeText: QhseLogic.DEFAULT_POLICE,
   };
@@ -206,7 +206,12 @@ test('plain text strips leading bullets/markdown per line and year input allows 
   const plain = QhseLogic.buildPlainText(doc);
   assert.ok(!plain.includes('•'), 'plain text must not contain • on any line');
   assert.ok(!plain.includes('*'), 'plain text must not contain * on any line');
-  assert.ok(plain.includes('第一行合成。\n第二行合成。\n第三行合成。\n第四行合成。开展了合成区消防实战演练。'));
+  assert.ok(!plain.includes('_跟踪复核_'), 'plain text must strip _emphasis_');
+  assert.ok(!plain.includes('+ 新增巡检'), 'plain text must strip + bullet');
+  assert.ok(!plain.includes('- 嵌套检查'), 'plain text must strip nested > - bullet');
+  assert.ok(
+    plain.includes('第一行\n第二行\n3. 保留编号\n新增巡检\n跟踪复核\n嵌套检查。开展了合成区消防实战演练。')
+  );
   assert.ok(plain.includes('1. 对站内卫星电话进行充电测试，工作正常。'));
 
   // Verify HTML year input does not restrict to 2099
@@ -261,16 +266,33 @@ test('DOCX export declares SimHei/SimSun, heading hierarchy, w:ind alignment and
   assert.ok(docXml.includes('w:w="11906" w:h="16838"'), 'A4 page size expected');
   assert.ok(docXml.includes('w:top="1080" w:right="1260" w:bottom="1080" w:left="1260"'), 'A4 margins aligned');
   assert.ok(docXml.includes('<w:pStyle w:val="Title"/>'), 'Title style');
-  assert.ok(docXml.includes('<w:pStyle w:val="Heading1"/><w:outlineLvl w:val="0"/>'), 'Heading1 outline level');
-  assert.ok(docXml.includes('<w:pStyle w:val="Heading2"/><w:outlineLvl w:val="1"/>'), 'Heading2 outline level');
+  assert.ok(docXml.includes('<w:pStyle w:val="Heading1"/>'), 'Heading1 style');
+  assert.ok(docXml.includes('<w:pStyle w:val="Heading2"/>'), 'Heading2 style');
   assert.ok(docXml.includes('w:eastAsia="SimHei"') && stylesXml.includes('w:eastAsia="SimHei"'), 'SimHei declared');
   assert.ok(docXml.includes('w:eastAsia="SimSun"') && stylesXml.includes('w:eastAsia="SimSun"'), 'SimSun declared');
-  assert.ok(docXml.includes('w:left="0" w:firstLine="336"'), 'H1 first-line indent');
+  assert.ok(docXml.includes('w:sz w:val="35"') && docXml.includes('w:after="510"'), 'Title 23px & 34px after');
+  assert.ok(docXml.includes('w:sz w:val="23"') && docXml.includes('w:line="468"'), 'Body 15.5px & 1.95 line-height');
+  assert.ok(docXml.includes('w:left="315" w:firstLine="0"'), 'H1 21px left indent');
   assert.ok(docXml.includes('w:left="0" w:firstLine="0"'), 'flush intro/stats indent');
-  assert.ok(docXml.includes('w:left="384" w:hanging="384"'), '01 flush hanging & 04 sub-title indent');
-  assert.ok(docXml.includes('w:left="672" w:hanging="384"'), '02/03 nested hanging indent');
-  assert.ok(docXml.includes('w:left="384" w:firstLine="0"'), '04 sub-body aligned to sub-title first char');
+  assert.ok(docXml.includes('w:left="372" w:hanging="372"'), '01 flush hanging & 04 sub-title indent');
+  assert.ok(docXml.includes('w:left="651" w:hanging="372"'), '02/03 nested hanging indent');
+  assert.ok(docXml.includes('w:left="372" w:firstLine="0"'), '04 sub-body aligned to sub-title first char');
   assert.ok(docXml.includes('9月30日到10月2日'), 'cross-month date preserved in DOCX');
+
+  // Verify strict OOXML CT_PPr child order: pStyle < spacing < ind < jc < outlineLvl
+  const pprOrder = ['pStyle', 'spacing', 'ind', 'jc', 'outlineLvl'];
+  for (const xml of [docXml, stylesXml]) {
+    const pprs = xml.match(/<w:pPr>[\s\S]*?<\/w:pPr>/g) || [];
+    assert.ok(pprs.length > 0);
+    for (const ppr of pprs) {
+      const tags = [...ppr.matchAll(/<w:([a-zA-Z0-9]+)\b/g)].map((m) => m[1]).filter((t) => t !== 'pPr');
+      const indices = tags.map((t) => pprOrder.indexOf(t));
+      assert.ok(indices.every((idx) => idx >= 0), `unexpected pPr tag in ${tags.join(',')}`);
+      for (let i = 1; i < indices.length; i += 1) {
+        assert.ok(indices[i] > indices[i - 1], `w:pPr child order invalid: ${tags.join(' -> ')}`);
+      }
+    }
+  }
 
   const imported = await QhseWord.parsePreviousReport(docxBytes, doc.filename, { JSZip, QhseLegacyDoc });
   assert.equal(imported.format, 'docx');
@@ -350,4 +372,61 @@ test('real binary OLE legacy .doc import extracts Section 4 without literal numb
   assert.equal(imported.highRiskRefs.length, 1);
   assert.equal(imported.hazardRefs.length, 1);
   assert.equal(imported.securityRefs.length, 1);
+});
+
+test('Section 4 import enforces boundaries, preserves spacing/blank lines, and avoids false matches', async () => {
+  // 1. boundary.docx & boundary.doc: narrative sentence starting with 与消防队沟通 & Section 5 cutoff
+  const boundaryParas = [
+    '四、与消防队和警察的沟通及问题和信息反馈情况',
+    '1. 与消防队沟通及情况反馈',
+    '与消防队沟通后，保留原始回执',
+    '2. 与警察沟通及情况反馈',
+    'P末：已收',
+    '五、下月安排',
+    'OUT：第五节专属',
+  ];
+  const boundaryDoc = buildSyntheticLegacyDoc(boundaryParas);
+  const boundaryRes = await QhseWord.parsePreviousReport(boundaryDoc, 'boundary.doc', { JSZip, QhseLegacyDoc });
+  assert.equal(boundaryRes.fireText, '与消防队沟通后，保留原始回执');
+  assert.equal(boundaryRes.policeText, 'P末：已收');
+
+  // 2. no-four.docx: Section 3 narrative starting with 与警察沟通 must NOT trigger Section 4
+  const noFourXml =
+    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+    '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>' +
+    '<w:p><w:r><w:t>三、社会安全四防措施以及风险防控主要工作简述</w:t></w:r></w:p>' +
+    '<w:p><w:r><w:t>与警察沟通后将在第三节登记</w:t></w:r></w:p>' +
+    '<w:p><w:r><w:t>OUT：仍属第三节</w:t></w:r></w:p>' +
+    '</w:body></w:document>';
+  const zNoFour = new JSZip();
+  zNoFour.file('word/document.xml', noFourXml);
+  const noFourRes = await QhseWord.parsePreviousReport(
+    await zNoFour.generateAsync({ type: 'uint8array' }),
+    'no-four.docx',
+    { JSZip, QhseLegacyDoc }
+  );
+  assert.equal(noFourRes.fireText, '');
+  assert.equal(noFourRes.policeText, '');
+
+  // 3. spacing.docx: preserve empty paragraph and leading/trailing spaces
+  const spacingXml =
+    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+    '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>' +
+    '<w:p><w:r><w:t>四、与消防队和警察的沟通及问题和信息反馈情况</w:t></w:r></w:p>' +
+    '<w:p><w:r><w:t>1. 与消防队沟通及情况反馈</w:t></w:r></w:p>' +
+    '<w:p><w:r><w:t xml:space="preserve">  F首保留前空格</w:t></w:r></w:p>' +
+    '<w:p/>' +
+    '<w:p><w:r><w:t xml:space="preserve">F尾保留后空格  </w:t></w:r></w:p>' +
+    '<w:p><w:r><w:t>2. 与警察沟通及情况反馈</w:t></w:r></w:p>' +
+    '<w:p><w:r><w:t>P对照</w:t></w:r></w:p>' +
+    '</w:body></w:document>';
+  const zSpacing = new JSZip();
+  zSpacing.file('word/document.xml', spacingXml);
+  const spacingRes = await QhseWord.parsePreviousReport(
+    await zSpacing.generateAsync({ type: 'uint8array' }),
+    'spacing.docx',
+    { JSZip, QhseLegacyDoc }
+  );
+  assert.equal(spacingRes.fireText, '  F首保留前空格\n\nF尾保留后空格  ');
+  assert.equal(spacingRes.policeText, 'P对照');
 });

@@ -64,18 +64,27 @@ X月X日，处理XXX问题，XXX（整改措施）后XXX（测试/恢复结果�
     };
   }
 
+  function stripLineMarkdown(line) {
+    let s = line;
+    let prev;
+    do {
+      prev = s;
+      s = s.replace(/^\s*(?:#{1,6}\s+|>\s*|[•·\-*+]\s+)/, '');
+      s = s.replace(/^\s*[•·]+\s*/, '');
+    } while (s !== prev);
+    s = s
+      .replace(/\*\*/g, '')
+      .replace(/__/g, '')
+      .replace(/(^|[^\w])_([^_\n]+)_(?=[^\w]|$)/g, '$1$2')
+      .replace(/[*`]/g, '');
+    return s.trimEnd();
+  }
+
   function sanitizePlainLine(text) {
     return String(text ?? '')
       .replace(/\r\n/g, '\n')
       .split('\n')
-      .map((line) =>
-        line
-          .replace(/^\s*(?:#{1,6}\s+|>\s+|[•·\-*]+\s*)/, '')
-          .replace(/\*\*/g, '')
-          .replace(/__/g, '')
-          .replace(/[*`]/g, '')
-          .trimEnd()
-      )
+      .map(stripLineMarkdown)
       .join('\n')
       .trim();
   }
@@ -135,10 +144,11 @@ X月X日，处理XXX问题，XXX（整改措施）后XXX（测试/恢复结果�
     const highRiskLines = (state.highRisk || []).map((item) => formatHighRiskLine(item, m));
     const hazardLines = (state.hazards || []).map((item) => formatHazardLine(item, m));
     const securityLines = (state.security || []).map((s) => sanitizePlainLine(s)).filter(Boolean);
-    const fireBase = String(state.fireText || '').trim();
+    const fireBase = String(state.fireText ?? '');
     const drill = String(state.fireDrill || '').trim();
-    const fireFull = fireBase + (drill ? (fireBase && !/[。！？.!?]$/.test(fireBase) ? '。' : '') + drill : '');
-    const policeFull = String(state.policeText || '').trim();
+    const fireFull =
+      fireBase + (drill ? (fireBase.trim() && !/[。！？.!?]$/.test(fireBase.trim()) ? '。' : '') + drill : '');
+    const policeFull = String(state.policeText ?? '');
     return {
       title,
       filename,
@@ -672,17 +682,11 @@ X月X日，处理XXX问题，XXX（整改措施）后XXX（测试/恢复结果�
         const buf = await file.arrayBuffer();
         const parsed = await globalThis.QhseWord.parsePreviousReport(buf, file.name);
         lastImportRef = parsed;
-        let updatedSec4 = 0;
-        if (parsed.fireText) {
-          state.fireText = parsed.fireText;
-          el('fireText').value = parsed.fireText;
-          updatedSec4 += 1;
-        }
-        if (parsed.policeText) {
-          state.policeText = parsed.policeText;
-          el('policeText').value = parsed.policeText;
-          updatedSec4 += 1;
-        }
+        state.fireText = parsed.fireText;
+        el('fireText').value = parsed.fireText;
+        state.policeText = parsed.policeText;
+        el('policeText').value = parsed.policeText;
+        const updatedSec4 = (parsed.fireText ? 1 : 0) + (parsed.policeText ? 1 : 0);
         if (parsed.station) {
           state.station = parsed.station;
           el('stationName').value = parsed.station;

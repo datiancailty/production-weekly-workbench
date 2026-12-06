@@ -224,13 +224,12 @@
   }
 
   function cleanParagraphText(raw) {
-    // Strip Word field codes (\x13 ... \x14 visible \x15) and non-printable control chars.
+    // Strip Word field codes (\x13 ... \x14 visible \x15) and non-printable control chars, preserving spaces.
     const noFields = raw.replace(/\x13[^\x14\x15]*\x14([^\x15]*)\x15/g, '$1').replace(/[\x13\x14\x15]/g, '');
     return noFields
       .replace(/\x0b/g, '\n')
       .replace(/[\x00-\x08\x0c\x0e-\x1f]/g, '')
-      .replace(/\u00a0/g, ' ')
-      .trim();
+      .replace(/\u00a0/g, ' ');
   }
 
   function blocksFromText(text) {
@@ -258,10 +257,7 @@
     const stream = compound(bytes);
     const text = bodyText(stream);
     const blocks = blocksFromText(text);
-    const paragraphs = blocks
-      .flatMap((b) => cleanParagraphText(b.text).split('\n'))
-      .map((line) => line.trim())
-      .filter(Boolean);
+    const paragraphs = blocks.flatMap((b) => cleanParagraphText(b.text).split('\n'));
     return { text, blocks, paragraphs };
   }
 
