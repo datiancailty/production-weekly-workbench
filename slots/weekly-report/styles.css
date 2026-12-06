@@ -1624,6 +1624,10 @@ textarea.auto-grow-cell {
 }
 
 /* 检漏情况全表填空严格居中对齐 */
+#leakCard .sentence-editor {
+  text-align: center;
+}
+
 #leakCard .sentence-editor input,
 #leakCard .leak-form td input,
 #leakCard .leak-form td select,
@@ -1776,7 +1780,7 @@ textarea.auto-grow-cell {
   margin: 0;
 }
 
-.coordination-grid textarea {
+.report-table.coordination-grid td textarea {
   min-height: 72px;
   width: 100%;
   resize: vertical;
