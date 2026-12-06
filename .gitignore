@@ -1,0 +1,20 @@
+# OS metadata
+.DS_Store
+Thumbs.db
+
+# Business reports, drafts & photos (local browser only, never commit)
+*.doc
+*.docx
+*.json
+*.png
+*.jpg
+*.jpeg
+*.webp
+
+# Temporary & local test artifacts
+node_modules/
+*.tmp
+*.log
+.tmp/
+test-results/
+playwright-report/

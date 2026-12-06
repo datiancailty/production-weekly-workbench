@@ -1,0 +1,2517 @@
+/* ==========================================================================
+   站场生产运行周报助手 · 纯原生 CSS 视觉升级预览版（Zero HTML/JS Changes）
+   默认配色：方案 A（精密石墨墨黑 + 暖雾灰白 + 静谧黛青微点缀）
+   如需切换方案 B / 方案 C，取消下方 :root 中对应 3 行注释即可。
+   ========================================================================== */
+
+:root {
+  /* 表面层级（3 层浅色精密工业风） */
+  --bg: #f7f7f8;
+  --sidebar-bg: #fafafa;
+  --surface: #ffffff;
+  --surface-subtle: #fafafa;
+  --surface-muted: #f4f4f5;
+
+  /* 边框层级 */
+  --line: #e4e4e7;
+  --line-strong: #d4d4d8;
+  --line-subtle: #ededf0;
+
+  /* 文字层级 */
+  --text: #18181b;
+  --text-secondary: #3f3f46;
+  --muted: #71717a;
+
+  /* 方案 A（默认）：精密石墨墨黑 + 静谧黛青微点缀 */
+  --primary: #18181b;
+  --primary-hover: #27272a;
+  --accent: #0f766e;
+  --accent-soft: #f0fdfa;
+  --accent-ring: rgba(15, 118, 110, 0.14);
+
+  /* 方案 B（备选：松石深青，取消注释即可切换）
+  --primary: #0f766e;
+  --primary-hover: #115e59;
+  --accent: #0d9488;
+  --accent-soft: #f0fdfa;
+  --accent-ring: rgba(15, 118, 110, 0.16);
+  */
+
+  /* 方案 C（备选：深石板灰 + 理性钴蓝，取消注释即可切换）
+  --primary: #334155;
+  --primary-hover: #1e293b;
+  --accent: #2563eb;
+  --accent-soft: #eff6ff;
+  --accent-ring: rgba(37, 99, 235, 0.14);
+  */
+
+  /* 语义状态色 */
+  --ok-bg: #ecfdf5;
+  --ok-border: #a7f3d0;
+  --ok-text: #065f46;
+
+  --warn-bg: #fffbeb;
+  --warn-border: #fde68a;
+  --warn-text: #92400e;
+  --warn-strong: #d97706;
+
+  --err-bg: #fef2f2;
+  --err-border: #fecaca;
+  --err-text: #b91c1c;
+
+  /* 四态表单专用色 */
+  --calc-bg: #f1f5f9;
+  --calc-border: #cbd5e1;
+  --calc-text: #0f172a;
+  --locked-bg: #f4f4f5;
+  --locked-text: #71717a;
+
+  /* Word 受控母版对齐色（严格保留映射语义） */
+  --word-green: #e8f3eb;
+  --word-border: #4e5b62;
+
+  /* 圆角与微阴影 */
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 10px;
+  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.03);
+  --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.04), 0 1px 2px rgba(0, 0, 0, 0.02);
+
+  /* 尺寸基准 */
+  --sidebar-w: 236px;
+  --topbar-h: 60px;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  min-height: 100%;
+  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", "Segoe UI", sans-serif;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text);
+  background: var(--bg);
+  -webkit-font-smoothing: antialiased;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+}
+
+/* 等宽数字对齐（高密度工业表单核心可读性） */
+input[type="number"],
+input[type="date"],
+input[type="time"],
+input[type="datetime-local"],
+.calculated,
+.data-table td,
+.report-table td,
+.period-card strong,
+.sum-strip strong,
+.rate-grid input,
+.machine-cards input,
+.temperature-fields input,
+.calc-panel input,
+#progressText {
+  font-variant-numeric: tabular-nums;
+}
+
+/* 修复原版 ::first-letter{font-size:0} 吞掉“网”字的 Bug，改为克制低调的左下微标 */
+.prototype-badge {
+  position: fixed;
+  z-index: 20;
+  left: 14px;
+  bottom: 12px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--muted);
+  border: 1px solid var(--line);
+  font-size: 11px;
+  font-weight: 500;
+  box-shadow: var(--shadow-xs);
+  pointer-events: none;
+}
+
+/* ==========================================================================
+   整体框架与左侧边栏（浅色精密侧栏，去掉老旧深蓝渐变）
+   ========================================================================== */
+
+.app-shell {
+  display: grid;
+  grid-template-columns: var(--sidebar-w) minmax(0, 1fr);
+  min-height: 100vh;
+}
+
+.sidebar {
+  position: fixed;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: var(--sidebar-w);
+  background: var(--sidebar-bg);
+  border-right: 1px solid var(--line);
+  color: var(--text);
+  padding: 18px 14px 48px;
+  display: flex;
+  flex-direction: column;
+  z-index: 10;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 2px 4px 16px;
+}
+
+.brand-mark {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: var(--radius-md);
+  background: var(--primary);
+  color: #ffffff;
+  font-weight: 700;
+  font-size: 13px;
+  letter-spacing: 0.4px;
+  flex-shrink: 0;
+}
+
+.brand strong,
+.brand span {
+  display: block;
+}
+
+.brand strong {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text);
+  line-height: 1.25;
+}
+
+.brand span {
+  font-size: 11px;
+  color: var(--muted);
+  margin-top: 2px;
+}
+
+.new-report {
+  width: 100%;
+  border: 1px solid var(--line-strong);
+  background: var(--surface);
+  color: var(--text);
+  border-radius: var(--radius-md);
+  padding: 8px 12px;
+  margin: 0 0 18px;
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  box-shadow: var(--shadow-xs);
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.new-report:hover {
+  background: var(--surface-muted);
+  border-color: #a1a1aa;
+}
+
+.sidebar nav p {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.6px;
+  color: var(--muted);
+  padding: 0 8px;
+  margin: 0 0 6px;
+}
+
+.nav-item {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  color: var(--text-secondary);
+  display: grid;
+  grid-template-columns: 24px 1fr auto;
+  align-items: center;
+  gap: 6px;
+  text-align: left;
+  padding: 8px 9px;
+  border-radius: var(--radius-sm);
+  margin: 2px 0;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 0.14s ease, color 0.14s ease;
+}
+
+.nav-item span {
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.nav-item i {
+  font-style: normal;
+  font-size: 10.5px;
+  color: var(--muted);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  padding: 1px 6px;
+  border-radius: 999px;
+  line-height: 1.5;
+}
+
+.nav-item:hover {
+  background: var(--surface-muted);
+  color: var(--text);
+}
+
+.nav-item.active {
+  background: #ededf0;
+  color: var(--text);
+  font-weight: 600;
+  box-shadow: inset 3px 0 0 var(--primary);
+}
+
+.nav-item.active span {
+  color: var(--primary);
+}
+
+.nav-item.active i {
+  background: var(--surface);
+  border-color: var(--line-strong);
+  color: var(--text-secondary);
+}
+
+.sidebar-footer {
+  margin-top: auto;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  padding: 12px;
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-xs);
+}
+
+.sidebar-footer > div:first-child {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.sidebar-footer strong {
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.sidebar-footer small {
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.45;
+  display: block;
+}
+
+.progress {
+  height: 4px !important;
+  background: var(--surface-muted);
+  border-radius: 999px;
+  margin: 8px 0;
+  overflow: hidden;
+}
+
+.progress b {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  border-radius: 999px;
+}
+
+/* ==========================================================================
+   顶部吸顶操作栏（从 112px 压薄至 60px，把视口还给表单）
+   ========================================================================== */
+
+main {
+  grid-column: 2;
+  min-width: 0;
+}
+
+.topbar {
+  min-height: var(--topbar-h);
+  background: rgba(255, 255, 255, 0.94);
+  backdrop-filter: blur(8px);
+  border-bottom: 1px solid var(--line);
+  padding: 10px 28px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  position: sticky;
+  top: 0;
+  z-index: 8;
+}
+
+.topbar > div:first-child {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  min-width: 0;
+}
+
+.crumb {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.crumb span {
+  color: var(--text);
+  font-weight: 500;
+}
+
+.topbar h1 {
+  font-size: 15px;
+  font-weight: 600;
+  margin: 0;
+  color: var(--text);
+  display: inline-block;
+}
+
+.topbar p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.topbar p:empty {
+  display: none;
+}
+
+.top-actions,
+.quick-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+/* ==========================================================================
+   统一按钮层级（主按钮 / 次按钮 / 破坏性幽灵按钮降权隔离）
+   ========================================================================== */
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border: 1px solid var(--line-strong);
+  background: var(--surface);
+  color: var(--text);
+  border-radius: var(--radius-sm);
+  padding: 7px 13px;
+  cursor: pointer;
+  font-weight: 500;
+  font-size: 12.5px;
+  line-height: 1.3;
+  white-space: nowrap;
+  box-shadow: var(--shadow-xs);
+  transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+.btn:hover {
+  background: var(--surface-muted);
+  border-color: #a1a1aa;
+}
+
+.btn.primary {
+  background: var(--primary);
+  color: #ffffff;
+  border-color: var(--primary);
+}
+
+.btn.primary:hover {
+  background: var(--primary-hover);
+  border-color: var(--primary-hover);
+}
+
+.btn.secondary {
+  background: var(--surface);
+  color: var(--text);
+  border-color: var(--line-strong);
+}
+
+.btn.secondary:hover {
+  background: var(--surface-muted);
+}
+
+.btn.small {
+  padding: 5px 10px;
+  font-size: 12px;
+}
+
+/* 统一全站“展开累计时间计算”按钮为次级描边风格（消除压缩机与发电机页不一致） */
+.btn.calc-toggle {
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--line-strong);
+  box-shadow: var(--shadow-xs);
+}
+
+.btn.calc-toggle:hover {
+  background: var(--surface-muted);
+  border-color: #a1a1aa;
+}
+
+.btn.loading {
+  opacity: 0.6;
+  pointer-events: none;
+}
+
+.download-ready {
+  background: var(--accent) !important;
+  border-color: var(--accent) !important;
+  color: #ffffff !important;
+}
+
+/* 破坏性/清空按钮统一降权为幽灵文字按钮，并与高频按钮拉开间距 */
+.text-btn,
+.inline-add {
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.skip-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--muted);
+  padding: 5px 9px;
+  border-radius: var(--radius-sm);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+}
+
+.skip-btn:hover {
+  background: var(--err-bg);
+  color: var(--err-text);
+  border-color: var(--err-border);
+}
+
+/* 卡片操作栏中，把清空按钮和高频操作按钮用细微间距隔开 */
+.quick-actions .skip-btn + .btn,
+.quick-actions .btn + .skip-btn {
+  margin-left: 4px;
+}
+
+/* 非破坏性的“重新读取时间 / 粘贴网页版结果”保留柔和中性悬停 */
+#refreshTimeOffset,
+#pasteAiResult {
+  border-color: var(--line-strong);
+  background: var(--surface);
+  color: var(--text-secondary);
+}
+
+#refreshTimeOffset:hover,
+#pasteAiResult:hover {
+  background: var(--surface-muted);
+  color: var(--text);
+  border-color: #a1a1aa;
+}
+
+.file-button {
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.file-button input {
+  display: none;
+}
+
+/* ==========================================================================
+   主内容区、摘要横幅与卡片
+   ========================================================================== */
+
+.content {
+  max-width: 1380px;
+  margin: 0 auto;
+  padding: 20px 28px 64px;
+}
+
+.page {
+  display: none;
+}
+
+.page.active {
+  display: block;
+}
+
+/* 00 页头部：去掉沉重深蓝渐变，改为简洁单行摘要卡片 */
+.hero-card {
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--primary);
+  border-radius: var(--radius-lg);
+  padding: 16px 20px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  box-shadow: var(--shadow-xs);
+  margin-bottom: 16px;
+}
+
+.eyebrow {
+  display: inline-block;
+  font-weight: 600;
+  font-size: 11px;
+  letter-spacing: 0.4px;
+  color: var(--accent);
+}
+
+.hero-card h2 {
+  font-size: 18px;
+  font-weight: 600;
+  margin: 2px 0 4px;
+  color: var(--text);
+}
+
+.hero-card p {
+  color: var(--muted);
+  margin: 0;
+  font-size: 12.5px;
+}
+
+.period-card {
+  border-left: 1px solid var(--line);
+  padding: 2px 4px 2px 20px;
+  min-width: 124px;
+  text-align: right;
+  flex-shrink: 0;
+}
+
+.period-card span,
+.period-card strong,
+.period-card small {
+  display: block;
+}
+
+.period-card span {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.period-card strong {
+  font-size: 22px;
+  font-weight: 700;
+  color: var(--text);
+  line-height: 1.25;
+  margin: 2px 0;
+}
+
+.period-card small {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+/* 网格与卡片 */
+.grid {
+  display: grid;
+  gap: 14px;
+  margin: 14px 0;
+}
+
+.grid.two {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+/* 04 页地温卡取消孤立半栏，通栏清爽排布 */
+#page-stats > .grid.two {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  padding: 18px 20px;
+  box-shadow: var(--shadow-xs);
+  min-width: 0;
+}
+
+.card + .card {
+  margin-top: 14px;
+}
+
+.card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 14px;
+  margin-bottom: 14px;
+}
+
+.card-head h3 {
+  font-size: 15px;
+  font-weight: 600;
+  margin: 0;
+  color: var(--text);
+}
+
+.card-head p {
+  font-size: 12px;
+  color: var(--muted);
+  margin: 3px 0 0;
+}
+
+.step {
+  display: inline-block;
+  color: var(--text-secondary);
+  font-size: 10.5px;
+  font-weight: 600;
+  background: var(--surface-muted);
+  border: 1px solid var(--line);
+  padding: 1px 7px;
+  border-radius: 4px;
+  margin-bottom: 6px;
+}
+
+.status {
+  font-size: 11px;
+  font-weight: 500;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: var(--surface-muted);
+  color: var(--text-secondary);
+  border: 1px solid var(--line);
+  white-space: nowrap;
+}
+
+.status.ok {
+  background: var(--ok-bg);
+  color: var(--ok-text);
+  border-color: var(--ok-border);
+}
+
+.status.warn {
+  background: var(--warn-bg);
+  color: var(--warn-text);
+  border-color: var(--warn-border);
+}
+
+/* ==========================================================================
+   表单与四态视觉规范（手填 / 自动计算 / 手动修正 / 固定锁定）
+   ========================================================================== */
+
+.form-grid {
+  display: grid;
+  gap: 12px;
+}
+
+/* 修正原版 .form-grid.three 放 4 个字段导致“统计周期”落单的问题 -> 2×2 整齐对齐 */
+.form-grid.three,
+.form-grid.two-col {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.form-grid.five {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+
+.field-stack {
+  display: grid;
+  gap: 12px;
+}
+
+label {
+  display: block;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+input,
+select,
+textarea {
+  width: 100%;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text);
+  padding: 6px 10px;
+  min-height: 34px;
+  margin-top: 5px;
+  font-size: 13px;
+  outline: none;
+  transition: border-color 0.14s ease, box-shadow 0.14s ease, background 0.14s ease;
+}
+
+input:hover:not(:disabled):not([readonly]),
+select:hover:not(:disabled),
+textarea:hover:not(:disabled):not([readonly]) {
+  border-color: #a1a1aa;
+}
+
+input:focus,
+select:focus,
+textarea:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-ring);
+}
+
+input::placeholder,
+textarea::placeholder {
+  color: #a1a1aa;
+}
+
+/* 数值输入框右对齐 */
+input[type="number"],
+.calculated,
+.rate-grid input,
+.word-measure input {
+  text-align: right;
+}
+
+/* 四态之二：固定锁定项（如 168、08020、100% 默认态） */
+input:disabled,
+select:disabled {
+  background: var(--locked-bg);
+  border-color: var(--line);
+  color: var(--locked-text);
+  cursor: not-allowed;
+}
+
+/* 四态之三：自动计算只读项（浅蓝灰底 + 虚线边框，一眼区别于手填与禁用） */
+input[readonly]:not(#reportPrefix):not(.prompt-text),
+.calculated {
+  background: var(--calc-bg) !important;
+  border: 1px dashed var(--calc-border) !important;
+  color: var(--calc-text) !important;
+  font-weight: 600;
+}
+
+#reportPrefix {
+  background: var(--locked-bg);
+  border-color: var(--line);
+  color: var(--locked-text);
+}
+
+/* 四态之四：手动修正已填写时的琥珀色高亮提醒 */
+.runtime-correction input:not(:placeholder-shown),
+input[data-manual-override="true"] {
+  background: var(--warn-bg) !important;
+  border: 1px solid var(--warn-strong) !important;
+  color: var(--warn-text) !important;
+  font-weight: 600;
+}
+
+/* 运行状态语义高亮：选中“运行”显示浅绿标签态，“备用”保持中性灰白不变 */
+select[data-state="运行"] {
+  background: var(--ok-bg);
+  border-color: var(--ok-border);
+  color: var(--ok-text);
+  font-weight: 600;
+}
+
+/* 高密度表四态极简图例 */
+.state-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+  margin: -4px 0 10px;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.state-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.state-legend i {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+}
+
+.state-legend .chip-edit {
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+}
+
+.state-legend .chip-calc {
+  background: var(--calc-bg);
+  border: 1px dashed var(--calc-border);
+}
+
+.state-legend .chip-override {
+  background: var(--warn-bg);
+  border: 1px solid var(--warn-strong);
+}
+
+.state-legend .chip-locked {
+  background: var(--locked-bg);
+  border: 1px solid var(--line);
+}
+
+.runtime-correction:has(input:not(:placeholder-shown)) summary {
+  color: var(--warn-text);
+  font-weight: 600;
+}
+
+textarea {
+  resize: vertical;
+  min-height: 72px;
+  line-height: 1.6;
+}
+
+.date-label {
+  margin-top: 12px;
+}
+
+.info-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 14px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--line-subtle);
+  color: var(--muted);
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  font-size: 11.5px;
+}
+
+.info-line span {
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  background: var(--surface-muted);
+  border: 1px solid var(--line-strong);
+  color: var(--text-secondary);
+  border-radius: 50%;
+  font-size: 10px;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+/* ==========================================================================
+   00 页下方 4 张导入/模板/隐私卡（退居次级辅助层，收紧高度）
+   ========================================================================== */
+
+.import-card {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 13px 16px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--line);
+  box-shadow: none;
+}
+
+.import-card + .import-card {
+  margin-top: 10px;
+}
+
+.import-card > div:nth-child(2) {
+  flex: 1;
+  min-width: 0;
+}
+
+.import-card h3 {
+  margin: 0 0 2px;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.import-card p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.import-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: var(--radius-sm);
+  display: grid;
+  place-items: center;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  color: var(--text-secondary);
+  font-weight: 700;
+  font-size: 14px;
+  flex-shrink: 0;
+}
+
+.privacy-card {
+  background: var(--surface-subtle);
+  border-color: var(--line);
+}
+
+.privacy-card .import-icon {
+  font-size: 13px;
+  color: var(--accent);
+  border-color: var(--ok-border);
+  background: var(--ok-bg);
+}
+
+.source-card small {
+  display: block;
+  margin-top: 5px;
+  color: var(--accent);
+  font-size: 11.5px;
+  font-weight: 500;
+}
+
+.next-bar {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  padding: 12px 16px;
+  margin-top: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 13px;
+}
+
+.next-bar.final span b,
+.next-bar.final span small {
+  display: block;
+}
+
+.next-bar.final span small {
+  color: var(--muted);
+  font-size: 12px;
+  margin-top: 2px;
+}
+
+/* ==========================================================================
+   模块引导头与规则胶囊
+   ========================================================================== */
+
+.section-intro {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 16px;
+  margin-bottom: 14px;
+}
+
+.section-intro h2 {
+  font-size: 19px;
+  font-weight: 600;
+  margin: 2px 0 4px;
+  color: var(--text);
+}
+
+.section-intro p {
+  color: var(--muted);
+  font-size: 12.5px;
+  margin: 0;
+}
+
+.section-intro label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  font-size: 12px;
+}
+
+.section-intro label input {
+  width: 140px;
+  min-height: 30px;
+  padding: 4px 8px;
+  margin-top: 0;
+}
+
+.rule-chip {
+  padding: 5px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--ok-bg);
+  border: 1px solid var(--ok-border);
+  color: var(--ok-text);
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.rule-chip.amber {
+  background: var(--warn-bg);
+  border-color: var(--warn-border);
+  color: var(--warn-text);
+}
+
+/* ==========================================================================
+   高密度数据表与计算区
+   ========================================================================== */
+
+.table-card {
+  padding-bottom: 16px;
+}
+
+.table-scroll {
+  overflow-x: auto;
+}
+
+.data-table,
+.report-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  min-width: 980px;
+  font-size: 12px;
+}
+
+.data-table th,
+.report-table th {
+  background: var(--surface-subtle);
+  color: var(--text-secondary);
+  font-weight: 600;
+  text-align: left;
+  padding: 8px 8px;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  line-height: 1.35;
+}
+
+.data-table th:first-child,
+.report-table th:first-child {
+  border-left: 1px solid var(--line);
+  border-radius: var(--radius-sm) 0 0 0;
+}
+
+.data-table th:last-child,
+.report-table th:last-child {
+  border-right: 1px solid var(--line);
+  border-radius: 0 var(--radius-sm) 0 0;
+}
+
+.data-table td,
+.report-table td {
+  border-bottom: 1px solid var(--line-subtle);
+  padding: 6px 6px;
+  white-space: nowrap;
+  vertical-align: middle;
+}
+
+.data-table tbody tr:hover td {
+  background: #fafafa;
+}
+
+.data-table td input,
+.data-table td select,
+.data-table td textarea,
+.report-table td input,
+.report-table td select,
+.report-table td textarea {
+  min-width: 68px;
+  min-height: 30px;
+  margin: 0;
+  padding: 4px 7px;
+  font-size: 12.5px;
+}
+
+textarea.auto-grow-cell {
+  display: block;
+  width: 100%;
+  margin: 0;
+  padding: 7px 8px;
+  line-height: 1.5;
+  text-align: center !important;
+  overflow-y: hidden;
+  resize: vertical;
+}
+
+.compressor-table th small {
+  display: block;
+  color: var(--muted);
+  font-weight: 500;
+  margin-top: 2px;
+}
+
+.compressor-table th:nth-child(1),
+.compressor-table td:nth-child(1) {
+  min-width: 84px;
+  text-align: center;
+}
+
+.compressor-table .row-station {
+  text-align: center;
+}
+
+.compressor-table th:nth-child(10),
+.compressor-table td:nth-child(10) {
+  min-width: 156px;
+  text-align: center;
+  white-space: normal;
+}
+
+.compressor-table .auto-grow-cell {
+  min-height: 36px;
+}
+
+/* 展开的累计时间计算区 */
+.calc-panel {
+  margin-top: 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface-subtle);
+  padding: 14px;
+  overflow-x: auto;
+}
+
+/* 去掉老旧深蓝渐变横幅，改为克制精密信息条 */
+.time-offset-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--accent);
+  color: var(--text);
+  padding: 10px 14px;
+  border-radius: var(--radius-sm);
+  margin-bottom: 12px;
+}
+
+.time-offset-banner div {
+  display: grid;
+  grid-template-columns: auto auto;
+  align-items: baseline;
+  gap: 2px 12px;
+}
+
+.time-offset-banner b {
+  font-size: 12.5px;
+  color: var(--text-secondary);
+}
+
+.time-offset-banner strong {
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--accent);
+}
+
+.time-offset-banner small {
+  grid-column: 1 / -1;
+  color: var(--muted);
+  font-size: 11.5px;
+}
+
+.calc-header,
+.compressor-calc-row {
+  display: grid;
+  grid-template-columns: 62px repeat(7, minmax(82px, 1fr));
+  gap: 6px;
+  align-items: center;
+  min-width: 760px;
+}
+
+.calc-header.air,
+.air-calc-row {
+  display: grid;
+  grid-template-columns: 52px 84px repeat(5, minmax(96px, 1fr));
+  gap: 7px;
+  align-items: center;
+  min-width: 730px;
+}
+
+.calc-header.generator,
+.generator-calc-row {
+  display: grid;
+  grid-template-columns: 76px repeat(6, minmax(92px, 1fr));
+  gap: 7px;
+  align-items: center;
+  min-width: 720px;
+}
+
+.calc-header {
+  font-size: 11.5px;
+  color: var(--muted);
+  font-weight: 600;
+  padding: 0 6px 6px;
+}
+
+.calc-header span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+}
+
+.compressor-calc-row,
+.air-calc-row,
+.generator-calc-row {
+  padding: 7px 6px;
+  border-top: 1px solid var(--line);
+}
+
+.compressor-calc-row > b,
+.air-calc-row > b,
+.generator-calc-row > b {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  min-height: 30px;
+  white-space: nowrap;
+}
+
+.compressor-calc-row input,
+.air-calc-row input,
+.air-calc-row select,
+.generator-calc-row input {
+  min-width: 0;
+  min-height: 30px;
+  margin-top: 0;
+  padding: 4px 7px;
+  font-size: 12.5px;
+  text-align: center !important;
+  text-align-last: center;
+}
+
+.calc-panel details input {
+  text-align: center !important;
+}
+
+.calc-panel details {
+  grid-column: 1 / -1;
+  min-width: 0;
+  margin-top: 4px;
+}
+
+.runtime-correction {
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+
+.runtime-correction[open] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  padding: 8px 12px;
+  margin-top: 4px;
+}
+
+.runtime-correction .correction-fields {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.runtime-correction summary,
+.calc-panel details summary {
+  white-space: nowrap;
+  cursor: pointer;
+  padding: 3px 0;
+  font-size: 12px;
+  color: var(--muted);
+  font-weight: 500;
+}
+
+.runtime-correction summary:hover,
+.calc-panel details summary:hover {
+  color: var(--text);
+}
+
+.runtime-correction label,
+.calc-panel details label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+  font-size: 12px;
+}
+
+.runtime-correction input,
+.calc-panel details input {
+  width: 96px;
+  margin-top: 0;
+}
+
+.formula-note {
+  margin: 10px 4px 0;
+  color: var(--muted);
+  font-size: 11.5px;
+  line-height: 1.6;
+}
+
+.calc-toggle {
+  white-space: nowrap;
+}
+
+/* 校验状态条 */
+.validation {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 12px;
+  padding: 9px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid transparent;
+  font-size: 12.5px;
+}
+
+.validation.ok {
+  background: var(--ok-bg);
+  border-color: var(--ok-border);
+  color: var(--ok-text);
+}
+
+.validation.error {
+  background: var(--err-bg);
+  border-color: var(--err-border);
+  color: var(--err-text);
+}
+
+.validation > span {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #ffffff;
+  font-size: 12px;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.validation b,
+.validation small {
+  display: block;
+}
+
+.validation small {
+  margin-top: 1px;
+  font-size: 11.5px;
+  opacity: 0.85;
+}
+
+/* ==========================================================================
+   Word 受控母版对齐区（正常启停、故障、检漏、排污、协调、预览表）
+   ========================================================================== */
+
+.compact-table {
+  min-width: 0;
+}
+
+.stop-form-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr));
+  gap: 10px;
+}
+
+.stop-form-grid .unit-block {
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+}
+
+.stop-form-grid .unit-title {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 5px 10px;
+  margin: 0;
+  background: var(--word-green);
+  border-bottom: 1px solid var(--line-strong);
+  font-size: 12px;
+  color: var(--text);
+}
+
+.stop-form-grid .unit-title::before {
+  content: "日期";
+  font-weight: 600;
+}
+
+.stop-form-grid .unit-title b:not(:empty)::after {
+  content: "机组";
+}
+
+.stop-form-grid .mini-row,
+.stop-columns {
+  display: grid;
+  padding: 0;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0;
+}
+
+.stop-columns span,
+.stop-form-grid .mini-row input {
+  min-width: 0;
+  border: 0;
+  border-right: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  text-align: center;
+  margin: 0;
+}
+
+.stop-columns span:last-child,
+.stop-form-grid .mini-row input:last-child {
+  border-right: 0;
+}
+
+.stop-columns span {
+  padding: 5px 4px;
+  font-size: 11.5px;
+  background: var(--surface-subtle);
+  color: var(--text-secondary);
+}
+
+.stop-fixed span {
+  min-height: 24px;
+  background: var(--surface);
+  border-bottom: 0;
+}
+
+.report-table.word-grid {
+  display: table;
+  min-width: 590px;
+}
+
+.word-grid tr {
+  height: 32px;
+}
+
+.word-grid textarea {
+  min-height: 40px;
+  margin: 0;
+}
+
+.word-grid input {
+  margin: 0;
+}
+
+.word-measure {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  white-space: nowrap;
+  font-size: 12px;
+}
+
+.word-measure input {
+  min-width: 42px;
+}
+
+.report-error {
+  color: var(--err-text);
+  font-size: 12px;
+  margin: 8px 0 0;
+}
+
+.report-error:empty {
+  display: none;
+}
+
+/* 02 检漏、排污与协调 */
+.subtabs {
+  display: flex;
+  gap: 4px;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 14px;
+}
+
+.subtabs button {
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  padding: 8px 14px;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+  transition: color 0.14s ease, border-color 0.14s ease;
+}
+
+.subtabs button:hover {
+  color: var(--text);
+}
+
+.subtabs button.active {
+  color: var(--text);
+  font-weight: 600;
+  border-color: var(--primary);
+}
+
+.mint-card {
+  background: var(--surface);
+  border-color: var(--line);
+}
+
+#leakCard details {
+  margin-bottom: 12px;
+  padding: 8px 12px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  font-size: 12px;
+}
+
+#leakCard details summary {
+  cursor: pointer;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+
+/* 保留宋体 Word 正文编辑感 */
+.sentence-editor {
+  font-family: "Songti SC", SimSun, serif;
+  font-size: 16px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--line);
+  padding: 12px 14px;
+  border-radius: var(--radius-sm);
+  margin-bottom: 14px;
+  color: var(--text);
+}
+
+.sentence-editor input {
+  width: 64px;
+  min-height: 30px;
+  text-align: center;
+  margin: 0 4px;
+  padding: 4px 6px;
+  font-family: inherit;
+  font-size: 15px;
+  background: var(--surface);
+}
+
+.small-sentence {
+  font-size: 15px;
+}
+
+/* 检漏情况全表填空严格居中对齐 */
+#leakCard .sentence-editor input,
+#leakCard .leak-form td input,
+#leakCard .leak-form td select,
+#leakCard .leak-auto-total {
+  text-align: center !important;
+}
+
+.leak-form th,
+.leak-form td {
+  text-align: center;
+  white-space: normal;
+  vertical-align: middle;
+}
+
+.leak-form td input {
+  min-width: 0;
+  width: 100%;
+}
+
+.leak-form td:nth-last-child(-n + 6) {
+  width: 7%;
+}
+
+.leak-footer-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  margin-top: 10px;
+}
+
+.leak-total-mode {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 0;
+}
+
+.leak-link-note {
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.leak-total-mode select {
+  width: auto;
+  min-height: 30px;
+  margin: 0;
+}
+
+.leak-auto-total:not([hidden]) {
+  display: block;
+  min-height: 30px;
+  padding: 5px;
+  border: 1px dashed var(--calc-border);
+  background: var(--calc-bg);
+  color: var(--calc-text);
+  border-radius: var(--radius-sm);
+  font-weight: 600;
+}
+
+/* 保持原源码第 42 行单列全宽堆叠，给 5 列排污双表留足空间 */
+#page-station .station-workbench {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+#drainCard {
+  min-width: 0;
+}
+
+#drainCard .table-scroll + .table-scroll {
+  margin-top: 10px;
+}
+
+#drainCard .word-grid {
+  min-width: 720px;
+  table-layout: fixed;
+}
+
+#drainCard .drain-detail-grid th:first-child {
+  width: 8%;
+}
+
+#drainCard .drain-detail-grid th:last-child {
+  width: 32%;
+}
+
+#drainCard .report-table :is(th, td) {
+  text-align: center;
+  vertical-align: middle;
+  white-space: normal;
+}
+
+#drainCard .word-grid :is(input, textarea) {
+  max-width: 100%;
+  min-width: 0;
+  text-align: center !important;
+}
+
+#drainCard .auto-grow-cell {
+  min-height: 56px;
+  padding: 8px;
+}
+
+#drainCard .word-measure input {
+  min-width: 0;
+  width: 7.5ch;
+  flex: 0 1 7.5ch;
+}
+
+.drain-period-table {
+  table-layout: fixed;
+  width: 100%;
+  min-width: 720px;
+}
+
+.drain-period-table col {
+  width: 20%;
+}
+
+.drain-period-table :is(th, td) {
+  text-align: center;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.table-scroll:has(> .drain-preview) + .table-scroll {
+  margin-top: 8px;
+}
+
+.report-table.coordination-grid {
+  min-width: 0;
+  table-layout: fixed;
+}
+
+.coordination-grid th:first-child {
+  width: 20%;
+}
+
+.coordination-grid th,
+.coordination-grid td {
+  text-align: center;
+  vertical-align: middle;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.coordination-grid :is(input, textarea) {
+  text-align: center !important;
+  margin: 0;
+}
+
+.coordination-grid textarea {
+  min-height: 72px;
+  width: 100%;
+  resize: vertical;
+}
+
+.empty-hint {
+  margin-top: 10px;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.empty-hint span {
+  color: var(--accent);
+  font-weight: 700;
+}
+
+/* 压缩机组下方改为通栏单列，让正常启停与压缩机故障表均获得完整横向宽度 */
+#page-compressor > .grid.two {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* 压缩机故障停机统计表：严格同步图 1 Word 导出母版 6 列比例与实线边框 */
+.word-table-caption {
+  text-align: center;
+  font-family: "Songti SC", SimSun, serif;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--text);
+  margin: 2px 0 8px;
+}
+
+.report-table.compressor-fault-grid {
+  display: table;
+  width: 100%;
+  min-width: 780px;
+  table-layout: fixed;
+  border-collapse: collapse;
+}
+
+.compressor-fault-grid th,
+.compressor-fault-grid td {
+  border: 1px solid var(--word-border) !important;
+  border-radius: 0 !important;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  padding: 7px 6px;
+  text-align: center;
+  vertical-align: middle;
+  min-width: 0;
+}
+
+.compressor-fault-grid th {
+  background: var(--surface-subtle);
+  font-family: "Songti SC", SimSun, serif;
+  font-size: 13px;
+  font-weight: 700;
+  text-align: center;
+  color: var(--text);
+}
+
+.compressor-fault-grid td :is(input, select, textarea) {
+  box-sizing: border-box;
+  min-width: 0;
+  width: 100%;
+  max-width: 100%;
+  display: block;
+  margin: 0;
+  padding: 5px 6px;
+  text-align: center !important;
+  text-align-last: center;
+}
+
+.compressor-fault-grid .auto-grow-cell {
+  min-height: 56px;
+  padding: 8px;
+}
+
+.compressor-fault-grid th:nth-child(1) { width: 10%; }
+.compressor-fault-grid th:nth-child(2) { width: 12%; }
+.compressor-fault-grid th:nth-child(3) { width: 17%; }
+.compressor-fault-grid th:nth-child(4) { width: 25%; }
+.compressor-fault-grid th:nth-child(5) { width: 25%; }
+.compressor-fault-grid th:nth-child(6) { width: 11%; }
+
+#generatorCard .generator-table :is(th, td) {
+  text-align: center;
+  vertical-align: middle;
+}
+
+#generatorCard .generator-table td:last-child {
+  min-width: 180px;
+  white-space: normal;
+}
+
+#generatorCard .generator-table td :is(input, select, textarea) {
+  text-align: center !important;
+  text-align-last: center;
+}
+
+#generatorCard .generator-table .auto-grow-cell {
+  min-height: 36px;
+}
+
+.fixed-fault-table {
+  min-width: 960px;
+  table-layout: fixed;
+}
+
+.fixed-fault-table :is(th, td) {
+  text-align: center;
+  vertical-align: middle;
+  white-space: normal;
+}
+
+.fixed-fault-table td :is(input, select, textarea) {
+  min-width: 0;
+  width: 100%;
+  text-align: center !important;
+}
+
+.fixed-fault-table .auto-grow-cell {
+  min-height: 56px;
+  padding: 8px;
+}
+
+.fixed-fault-table th:nth-child(1) { width: 10%; }
+.fixed-fault-table th:nth-child(2) { width: 14%; }
+.fixed-fault-table th:nth-child(3) { width: 18%; }
+.fixed-fault-table th:nth-child(4) { width: 23%; }
+.fixed-fault-table th:nth-child(5) { width: 23%; }
+.fixed-fault-table th:nth-child(6) { width: 12%; }
+
+:is(#compressorFaultCard, #leakCard, #drainCard, #generatorFaultCard)
+  :is(input[type="date"], input[type="datetime-local"])::-webkit-datetime-edit {
+  display: inline-flex;
+  justify-content: center;
+}
+
+/* ==========================================================================
+   03 空压机与发电机 / 04 检测与设备统计
+   ========================================================================== */
+
+.machine-cards {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.machine-cards label {
+  border: 1px solid var(--line);
+  background: var(--surface-subtle);
+  border-radius: var(--radius-md);
+  padding: 12px 14px;
+}
+
+.machine-cards span {
+  font-weight: 600;
+  color: var(--text);
+  font-size: 12.5px;
+}
+
+.machine-cards input {
+  font-size: 20px;
+  font-weight: 700;
+  margin: 6px 0 4px;
+  padding: 6px 10px;
+  text-align: left;
+}
+
+.machine-cards small {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.sum-strip {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  padding: 10px 14px;
+  margin-top: 12px;
+}
+
+.sum-strip span {
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
+.sum-strip strong {
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.sum-strip em {
+  margin-left: auto;
+  font-style: normal;
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.temperature-fields {
+  display: grid;
+  grid-template-columns: 1fr 48px 1fr;
+  align-items: end;
+  gap: 10px;
+  max-width: 560px;
+}
+
+.temperature-fields label > div {
+  position: relative;
+}
+
+.temperature-fields label b {
+  position: absolute;
+  right: 10px;
+  bottom: 8px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.temperature-fields input {
+  font-size: 18px;
+  font-weight: 600;
+  padding-right: 34px;
+  text-align: right;
+}
+
+.temp-line {
+  height: 1px;
+  background: var(--line-strong);
+  margin-bottom: 17px;
+  position: relative;
+}
+
+.temp-line span {
+  position: absolute;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+  left: 50%;
+  top: -2.5px;
+  transform: translateX(-50%);
+}
+
+.rate-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.rate-grid label {
+  background: var(--surface-subtle);
+  border: 1px solid var(--line);
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  position: relative;
+}
+
+.rate-grid input {
+  font-size: 18px;
+  font-weight: 700;
+  padding: 4px 24px 4px 8px;
+  margin-top: 6px;
+  text-align: right;
+}
+
+.rate-grid input:disabled {
+  background: var(--surface);
+  border-color: var(--line);
+  color: var(--text);
+}
+
+.rate-grid span {
+  position: absolute;
+  right: 18px;
+  bottom: 16px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.large-text {
+  min-height: 120px;
+}
+
+.helper {
+  display: block;
+  margin-top: 6px;
+  color: var(--muted);
+  font-size: 11.5px;
+}
+
+/* ==========================================================================
+   Word 输出预览卡片（保留 #E8F3EB + 宋体受控母版风格）
+   ========================================================================== */
+
+.output-preview {
+  border: 1px solid var(--line-strong);
+  background: var(--surface-subtle);
+  box-shadow: none;
+  margin-top: 14px;
+}
+
+.preview-title {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 10px;
+  margin-bottom: 12px;
+}
+
+.preview-title span {
+  background: var(--primary);
+  color: #ffffff;
+  border-radius: 4px;
+  padding: 2px 7px;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.preview-title h3 {
+  margin: 0;
+  font-size: 14px;
+}
+
+.preview-title small {
+  margin-left: auto;
+  color: var(--muted);
+}
+
+.preview-toggle {
+  margin-left: auto;
+  border: 1px solid var(--line-strong);
+  background: var(--surface);
+  color: var(--text-secondary);
+  border-radius: var(--radius-sm);
+  padding: 4px 10px;
+  font-size: 12px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.preview-toggle:hover {
+  background: var(--surface-muted);
+  color: var(--text);
+}
+
+.output-preview.collapsed {
+  padding-top: 12px;
+  padding-bottom: 12px;
+}
+
+.output-preview.collapsed .preview-title {
+  border-bottom: 0;
+  padding-bottom: 0;
+  margin-bottom: 0;
+}
+
+.output-preview.collapsed .preview-body {
+  display: none;
+}
+
+.preview-body p,
+.preview-body pre {
+  font-family: "Songti SC", SimSun, serif;
+  line-height: 1.8;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  margin: 0;
+}
+
+.output-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-family: "Songti SC", SimSun, serif;
+  font-size: 12px;
+  background: var(--word-green);
+}
+
+.output-table th,
+.output-table td {
+  border: 1px solid var(--word-border);
+  padding: 6px;
+  text-align: center;
+  white-space: pre-line;
+}
+
+.output-table th {
+  font-weight: 700;
+}
+
+.grid.two > .output-preview {
+  grid-column: 1 / -1;
+}
+
+#preview-3 th:first-child {
+  width: 20%;
+}
+
+#preview-6 th:first-child,
+#preview-9 th:first-child,
+#preview-10 th:first-child {
+  width: 18%;
+}
+
+#preview-4 td:nth-child(2),
+#preview-6 td:nth-child(2),
+#preview-9 td:nth-child(2),
+#preview-10 td:nth-child(2) {
+  text-align: left;
+}
+
+#preview-1 table:is(.normal-stop-preview, .compressor-fault-preview) {
+  table-layout: fixed;
+  overflow-wrap: anywhere;
+}
+
+#preview-1 .compressor-fault-preview th:nth-child(1) { width: 10%; }
+#preview-1 .compressor-fault-preview th:nth-child(2) { width: 12%; }
+#preview-1 .compressor-fault-preview th:nth-child(3) { width: 17%; }
+#preview-1 .compressor-fault-preview th:nth-child(4) { width: 25%; }
+#preview-1 .compressor-fault-preview th:nth-child(5) { width: 25%; }
+#preview-1 .compressor-fault-preview th:nth-child(6) { width: 11%; }
+
+.preview-body h4 {
+  text-align: center;
+  font-family: "Songti SC", SimSun, serif;
+  font-size: 13.5px;
+  margin: 12px 0 6px;
+  color: var(--text);
+}
+
+.leak-preview {
+  min-width: 680px;
+}
+
+.leak-preview th,
+.leak-preview td {
+  text-align: center;
+}
+
+/* ==========================================================================
+   05 重点工作与附件
+   ========================================================================== */
+
+.paste-work {
+  padding: 18px 20px;
+  display: grid;
+  gap: 12px;
+  overflow: visible;
+}
+
+.paste-work > .card-head {
+  padding: 0;
+  margin: 0;
+}
+
+.paste-work h4 {
+  margin: 4px 0 0;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.ai-privacy {
+  margin: 0;
+  padding: 9px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--warn-bg);
+  border: 1px solid var(--warn-border);
+  color: var(--warn-text);
+  font-size: 12px;
+}
+
+.ai-privacy span {
+  font-weight: 600;
+}
+
+.prompt-panel {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface-subtle);
+  padding: 10px 12px;
+}
+
+.prompt-panel summary {
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 12.5px;
+  color: var(--text-secondary);
+}
+
+.prompt-panel label {
+  margin-top: 10px;
+}
+
+.prompt-text {
+  min-height: 220px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+  line-height: 1.6;
+  background: var(--surface);
+}
+
+.prompt-panel small {
+  display: block;
+  color: var(--muted);
+  margin-top: 6px;
+  font-size: 11.5px;
+}
+
+.work-big-text {
+  width: 100%;
+  margin: 0;
+  min-height: 200px;
+  font-family: "Songti SC", SimSun, serif;
+  font-size: 14px;
+  line-height: 1.75;
+}
+
+.work-big-text.next {
+  min-height: 210px;
+}
+
+.format-guide {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin: 0;
+  color: var(--muted);
+  font-size: 11.5px;
+}
+
+.format-guide code {
+  background: var(--surface-muted);
+  border: 1px solid var(--line);
+  padding: 3px 7px;
+  border-radius: 4px;
+  color: var(--text-secondary);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.attachment-card label:last-child {
+  margin-top: 12px;
+}
+
+.upload-zone {
+  display: grid;
+  place-items: center;
+  height: 168px;
+  border: 1.5px dashed var(--line-strong);
+  border-radius: var(--radius-md);
+  background: var(--surface-subtle);
+  cursor: pointer;
+  overflow: hidden;
+  transition: border-color 0.14s ease, background 0.14s ease;
+}
+
+.upload-zone:hover {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.upload-zone input {
+  display: none;
+}
+
+.upload-zone div {
+  text-align: center;
+}
+
+.upload-zone div > span {
+  font-size: 24px;
+  color: var(--muted);
+  line-height: 1;
+}
+
+.upload-zone b,
+.upload-zone small {
+  display: block;
+}
+
+.upload-zone b {
+  margin: 4px 0 2px;
+  color: var(--text);
+  font-size: 13px;
+}
+
+.upload-zone small {
+  color: var(--muted);
+  font-size: 11.5px;
+}
+
+.upload-zone img {
+  display: none;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* Toast 提示 */
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: 24px;
+  transform: translate(-50%, 14px);
+  background: var(--primary);
+  color: #ffffff;
+  padding: 9px 15px;
+  border-radius: var(--radius-md);
+  font-size: 12.5px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s ease, transform 0.2s ease;
+  z-index: 30;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.16);
+}
+
+.toast.show {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+
+/* ==========================================================================
+   统一响应式断点（清理原版 760px / 700px 规则打架问题）
+   ========================================================================== */
+
+@media (max-width: 1120px) {
+  .grid.two {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .rate-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .topbar {
+    padding: 10px 20px;
+  }
+  .content {
+    padding: 18px 20px 56px;
+  }
+  .section-intro {
+    align-items: flex-start;
+    flex-wrap: wrap;
+  }
+}
+
+@media (max-width: 760px) {
+  .app-shell {
+    display: block;
+  }
+  .sidebar {
+    position: relative;
+    width: 100%;
+    height: auto;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+    padding: 14px;
+  }
+  .sidebar nav {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 4px;
+  }
+  .sidebar nav p {
+    grid-column: 1 / -1;
+  }
+  .sidebar-footer {
+    display: none;
+  }
+  .nav-item {
+    grid-template-columns: 22px 1fr;
+  }
+  .nav-item i {
+    display: none;
+  }
+  main {
+    grid-column: auto;
+  }
+  .topbar {
+    position: relative;
+    height: auto;
+    flex-wrap: wrap;
+    padding: 12px 14px;
+  }
+  .top-actions,
+  .quick-actions,
+  .card-head,
+  .import-card,
+  .next-bar {
+    flex-wrap: wrap;
+  }
+  .content {
+    padding: 14px 12px 48px;
+  }
+  .hero-card {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .period-card {
+    border-left: 0;
+    border-top: 1px solid var(--line);
+    padding: 10px 0 0;
+    text-align: left;
+    width: 100%;
+  }
+  .form-grid.three,
+  .form-grid.two-col,
+  .form-grid.five,
+  .machine-cards,
+  .rate-grid,
+  .temperature-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .temp-line {
+    display: none;
+  }
+  .prototype-badge {
+    position: static;
+    display: inline-block;
+    margin: 8px 12px 0;
+  }
+  .compressor-fault-grid {
+    font-size: 11px;
+  }
+  .compressor-fault-grid input[type="datetime-local"] {
+    font-size: 10px;
+  }
+}

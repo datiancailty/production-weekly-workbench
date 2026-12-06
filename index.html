@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="referrer" content="no-referrer" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; frame-src 'self'; img-src 'self' data:; connect-src 'none'; object-src 'none'; form-action 'none'; base-uri 'none'; worker-src 'none'" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>周报助手 · 运营工作台</title>
+  <link rel="stylesheet" href="./shell/shell.css?v=0.1.0" />
+</head>
+<body>
+  <header class="wb-topbar">
+    <div class="wb-brand">
+      <span class="wb-mark" aria-hidden="true">W3</span>
+      <strong>运营工作台</strong>
+      <span class="wb-brand-sep" aria-hidden="true"></span>
+      <span class="wb-brand-sub">WKC3 站场</span>
+    </div>
+
+    <nav class="wb-nav" aria-label="工作台槽位">
+      <button type="button" class="wb-tab active" data-slot="weekly-report" aria-current="page">
+        <span class="wb-live-dot" aria-hidden="true"></span>周报助手
+      </button>
+      <button type="button" class="wb-tab" data-slot="qhse-monthly">
+        QHSE 月报<span class="wb-tag">规划中</span>
+      </button>
+      <button type="button" class="wb-tab" data-slot="wkc3-chronicle">
+        WKC3 大事记<span class="wb-tag">规划中</span>
+      </button>
+      <button type="button" class="wb-tab" data-slot="slot-4">
+        待定插槽<span class="wb-tag">规划中</span>
+      </button>
+    </nav>
+
+    <div class="wb-badge">
+      <span class="wb-live-dot" aria-hidden="true"></span>纯本地处理 · 文件不上传
+    </div>
+  </header>
+
+  <main class="wb-stage">
+    <iframe
+      id="slotFrame"
+      class="wb-frame"
+      title="周报助手"
+      src="./slots/weekly-report/index.html"
+    ></iframe>
+
+    <section id="slotPlaceholder" class="wb-placeholder" hidden aria-live="polite">
+      <article class="wb-card">
+        <div class="wb-card-head">
+          <span id="placeholderNo" class="wb-slot-no"></span>
+          <span class="wb-pill">规划中 · 暂未启用</span>
+        </div>
+        <h1 id="placeholderTitle"></h1>
+        <p id="placeholderDesc"></p>
+        <div class="wb-spec">
+          <div class="wb-spec-row">
+            <span>隔离目录</span>
+            <code id="placeholderPath"></code>
+          </div>
+          <div class="wb-spec-row">
+            <span>运行形态</span>
+            <strong>纯静态独立模块 · 数据仅本地流转</strong>
+          </div>
+          <div class="wb-spec-row">
+            <span>资源隔离</span>
+            <strong>样式、模板与草稿与槽位 1 完全隔离</strong>
+          </div>
+        </div>
+        <div class="wb-card-actions">
+          <button type="button" id="backToWeeklyBtn" class="wb-btn">返回周报助手</button>
+        </div>
+      </article>
+    </section>
+  </main>
+
+  <script src="./shell/shell.js?v=0.1.0"></script>
+</body>
+</html>
