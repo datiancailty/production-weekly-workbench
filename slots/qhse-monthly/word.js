@@ -420,7 +420,7 @@
         }
         continue;
       }
-      if (section === 4 && (SEC5_HEADING_RE.test(trimmed) || isExplicitChapterHeading)) {
+      if (section === 4 && SEC5_HEADING_RE.test(rawLine)) {
         section = 5;
         sec4Sub = 0;
         continue;

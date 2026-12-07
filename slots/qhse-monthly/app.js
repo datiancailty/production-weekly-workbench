@@ -69,26 +69,23 @@ X月X日，处理XXX问题，XXX（整改措施）后XXX（测试/恢复结果�
     let prev;
     do {
       prev = s;
-      s = s.replace(/^\s*(?:#{1,6}\s+|>\s*|[•·\-*+]\s+)/, '');
+      s = s.replace(/^\s*(?:>\s*|[•·\-*+]\s+)/, '');
       s = s.replace(/^\s*[•·]+\s*/, '');
     } while (s !== prev);
     return s;
   }
 
+  function stripBold(str) {
+    return String(str ?? '').replace(/\*\*((?:(?!\*\*)[^\n])+?)\*\*/g, '$1');
+  }
+
   function stripLineMarkdown(line) {
     let s = stripPrefixes(line);
-    const numMatch = s.match(/^(\d+[.、．\)\）]\s*)(.*)$/);
+    const numMatch = s.match(/^(\s*\d+[.、．\)\）]\s*)(.*)$/);
     if (numMatch) {
       s = numMatch[1] + stripPrefixes(numMatch[2]);
     }
-    s = s
-      .replace(/!?\[([^\]]+)\]\((?:[^()\n]|\([^()\n]*\))*\)/g, '$1')
-      .replace(/\*\*([^*\n]+)\*\*/g, '$1')
-      .replace(/__([^_\n]+)__/g, '$1')
-      .replace(/~~([^~\n]+)~~/g, '$1')
-      .replace(/`([^`\n]+)`/g, '$1')
-      .replace(/(^|[^\w])_([^_\n]+)_(?=[^\w]|$)/g, '$1$2');
-    return s.trimEnd();
+    return stripBold(s).trimEnd();
   }
 
   function sanitizePlainLine(text) {
@@ -97,7 +94,7 @@ X月X日，处理XXX问题，XXX（整改措施）后XXX（测试/恢复结果�
       .split('\n')
       .map(stripLineMarkdown)
       .join('\n')
-      .trim();
+      .replace(/^\n+|\s+$/g, '');
   }
 
   function formatHighRiskLine(item, month) {
@@ -155,11 +152,11 @@ X月X日，处理XXX问题，XXX（整改措施）后XXX（测试/恢复结果�
     const highRiskLines = (state.highRisk || []).map((item) => formatHighRiskLine(item, m));
     const hazardLines = (state.hazards || []).map((item) => formatHazardLine(item, m));
     const securityLines = (state.security || []).map((s) => sanitizePlainLine(s)).filter(Boolean);
-    const fireBase = String(state.fireText ?? '');
-    const drill = String(state.fireDrill || '').trim();
+    const fireBase = stripBold(state.fireText ?? '');
+    const drill = stripBold(String(state.fireDrill || '').trim());
     const fireFull =
       fireBase + (drill ? (fireBase.trim() && !/[。！？.!?]$/.test(fireBase.trim()) ? '。' : '') + drill : '');
-    const policeFull = String(state.policeText ?? '');
+    const policeFull = stripBold(state.policeText ?? '');
     return {
       title,
       filename,

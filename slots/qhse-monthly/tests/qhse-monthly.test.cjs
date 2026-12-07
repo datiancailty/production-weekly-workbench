@@ -194,29 +194,37 @@ test('plain text strips leading bullets/markdown per line and year input allows 
     hazardOverride: { found: '', handled: '', remain: '' },
     hazards: [{ day: '5', problem: '测试阀门松动问题', action: '紧固后复测正常' }],
     includeIntro: true,
-    security: ['• **对站内卫星电话进行充电测试，工作正常。**'],
+    security: [
+      '复算 2*3*4 = 24',
+      '**交接确认**',
+      '**复算 2*3*4 = 24**',
+      '原始代号 `P-1`；_原文_；~~原文~~',
+    ],
     fireText:
-      '• 第一行\n- **第二行**\n3. 保留编号\n+ 新增巡检\n_跟踪复核_\n> > - 嵌套检查\n> + 5. _复核_\n7、> + 复核泵组\n7) > + 交接复核\n2 * 3 = 6；2*3*4 = 24；标签 P_101_A\n7. > + [泵组记录](docs/Pump(2).pdf)',
+      '7) > + 交接复核\n1. > + - * • · 泵组检查\n> + - * • · 行首检查\n  7) > + 缩进的交接复核\n6、> + 泵组重核\n复核 2 * 3 + 4 - 1 = 9',
     fireDrill: '开展了合成区消防实战演练。',
     policeText: QhseLogic.DEFAULT_POLICE,
   };
 
   const doc = QhseLogic.buildDocumentModel(baseState);
   assert.equal(doc.filename, 'TEST1站2100年12月QHSE相关工作总结.docx');
-  assert.ok(doc.fireFull.includes('2*3*4 = 24'), 'model/preview preserves 2*3*4 = 24');
+  assert.deepEqual(doc.securityLines, [
+    '复算 2*3*4 = 24',
+    '交接确认',
+    '复算 2*3*4 = 24',
+    '原始代号 `P-1`；_原文_；~~原文~~',
+  ]);
 
   const plain = QhseLogic.buildPlainText(doc);
   assert.ok(!plain.includes('•'), 'plain text must not contain • on any line');
-  assert.ok(!plain.includes('_跟踪复核_'), 'plain text must strip _emphasis_');
-  assert.ok(!plain.includes('+ 新增巡检'), 'plain text must strip + bullet');
-  assert.ok(!plain.includes('- 嵌套检查'), 'plain text must strip nested > - bullet');
-  assert.ok(!plain.includes('.pdf)'), 'plain text must strip markdown link with nested parentheses');
+  assert.ok(!plain.includes('**'), 'plain text must strip paired bold markers');
+  assert.ok(plain.includes('3. 复算 2*3*4 = 24'), 'bold wrapping 2*3*4 = 24 stripped cleanly');
+  assert.ok(plain.includes('4. 原始代号 `P-1`；_原文_；~~原文~~'), 'backticks, underscores, double tildes preserved');
   assert.ok(
     plain.includes(
-      '第一行\n第二行\n3. 保留编号\n新增巡检\n跟踪复核\n嵌套检查\n5. 复核\n7、复核泵组\n7) 交接复核\n2 * 3 = 6；2*3*4 = 24；标签 P_101_A\n7. 泵组记录。开展了合成区消防实战演练。'
+      '7) 交接复核\n1. 泵组检查\n行首检查\n  7) 缩进的交接复核\n6、泵组重核\n复核 2 * 3 + 4 - 1 = 9。开展了合成区消防实战演练。'
     )
   );
-  assert.ok(plain.includes('1. 对站内卫星电话进行充电测试，工作正常。'));
 
   // Verify HTML year input does not restrict to 2099
   const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
@@ -434,28 +442,28 @@ test('Section 4 import enforces boundaries, preserves spacing/blank lines, and a
   assert.equal(spacingRes.fireText, '  F首保留前空格\n\nF尾保留后空格  ');
   assert.equal(spacingRes.policeText, 'P对照');
 
-  // 4. auto5.docx: Word auto-numbered Chapter 5 (Heading1 + same numId/ilvl, no literal 五、) terminates Section 4
-  const auto5Xml =
+  // 4. Only raw-line ^[五六七八九十]+、 terminates Section 4 (not Heading1/numPr/indented "  五、")
+  const nonCutoffXml =
     '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
     '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>' +
-    '<w:p><w:pPr><w:pStyle w:val="Heading1"/><w:numPr><w:ilvl w:val="0"/><w:numId w:val="10"/></w:numPr></w:pPr><w:r><w:t>社会安全四防措施以及风险防控主要工作简述</w:t></w:r></w:p>' +
     '<w:p><w:pPr><w:pStyle w:val="Heading1"/><w:numPr><w:ilvl w:val="0"/><w:numId w:val="10"/></w:numPr></w:pPr><w:r><w:t>与消防队和警察的沟通及问题和信息反馈情况</w:t></w:r></w:p>' +
     '<w:p><w:r><w:t>1. 与消防队沟通及情况反馈</w:t></w:r></w:p>' +
-    '<w:p><w:r><w:t>与消防队沟通后，保留原始回执</w:t></w:r></w:p>' +
+    '<w:p><w:r><w:t>消防正文正常。</w:t></w:r></w:p>' +
     '<w:p><w:r><w:t>2. 与警察沟通及情况反馈</w:t></w:r></w:p>' +
-    '<w:p><w:r><w:t>P末：已收</w:t></w:r></w:p>' +
-    '<w:p><w:pPr><w:pStyle w:val="Heading1"/><w:numPr><w:ilvl w:val="0"/><w:numId w:val="10"/></w:numPr></w:pPr><w:r><w:t>下月安排</w:t></w:r></w:p>' +
+    '<w:p><w:pPr><w:pStyle w:val="Heading1"/><w:outlineLvl w:val="0"/><w:numPr><w:ilvl w:val="0"/><w:numId w:val="10"/></w:numPr></w:pPr><w:r><w:t>普通样式标题行保留</w:t></w:r></w:p>' +
+    '<w:p><w:r><w:t xml:space="preserve">  五、带前导空格行不截断</w:t></w:r></w:p>' +
+    '<w:p><w:r><w:t>五、真正第五章</w:t></w:r></w:p>' +
     '<w:p><w:r><w:t>OUT：第五节专属</w:t></w:r></w:p>' +
     '</w:body></w:document>';
-  const zAuto5 = new JSZip();
-  zAuto5.file('word/document.xml', auto5Xml);
-  const auto5Res = await QhseWord.parsePreviousReport(
-    await zAuto5.generateAsync({ type: 'uint8array' }),
-    'auto5.docx',
+  const zNonCutoff = new JSZip();
+  zNonCutoff.file('word/document.xml', nonCutoffXml);
+  const nonCutoffRes = await QhseWord.parsePreviousReport(
+    await zNonCutoff.generateAsync({ type: 'uint8array' }),
+    'non-cutoff.docx',
     { JSZip, QhseLegacyDoc }
   );
-  assert.equal(auto5Res.fireText, '与消防队沟通后，保留原始回执');
-  assert.equal(auto5Res.policeText, 'P末：已收');
+  assert.equal(nonCutoffRes.fireText, '消防正文正常。');
+  assert.equal(nonCutoffRes.policeText, '普通样式标题行保留\n  五、带前导空格行不截断');
 
   // 5. narrative.docx: plain body paragraph starting with 与消防队和警察核对后 must NOT be swallowed
   const narrativeXml =
@@ -496,7 +504,7 @@ test('Section 4 import enforces boundaries, preserves spacing/blank lines, and a
   assert.equal(trickyRes.fireText, '与消防队和警察沟通后核对了泵组回执\n隐患治理记录已交消防队。');
   assert.equal(trickyRes.policeText, '5.核对了泵组回执\n随后警察正文保留。');
 
-  // 7. 2*3*4 = 24 stays intact in exported DOCX XML
+  // 7. **复算 2*3*4 = 24** strips outer ** while preserving 2*3*4 = 24 in preview, clipboard, and exported DOCX
   const mathDoc = QhseLogic.buildDocumentModel({
     year: '2026',
     month: '10',
@@ -505,12 +513,18 @@ test('Section 4 import enforces boundaries, preserves spacing/blank lines, and a
     hazardOverride: { found: '', handled: '', remain: '' },
     hazards: [],
     includeIntro: true,
-    security: [],
-    fireText: '2*3*4 = 24',
+    security: ['**复算 2*3*4 = 24**', '原始代号 `P-1`；_原文_；~~原文~~'],
+    fireText: '**复算 2*3*4 = 24**',
     fireDrill: '',
     policeText: 'P正常',
   });
+  assert.equal(mathDoc.securityLines[0], '复算 2*3*4 = 24');
+  assert.equal(mathDoc.securityLines[1], '原始代号 `P-1`；_原文_；~~原文~~');
+  assert.equal(mathDoc.fireFull, '复算 2*3*4 = 24');
+  const mathPlain = QhseLogic.buildPlainText(mathDoc);
+  assert.ok(mathPlain.includes('1. 复算 2*3*4 = 24') && !mathPlain.includes('**'));
   const mathZip = await JSZip.loadAsync(await QhseWord.buildDocxBuffer(mathDoc, JSZip));
   const mathXml = await mathZip.file('word/document.xml').async('string');
-  assert.ok(mathXml.includes('2*3*4 = 24'), 'exported DOCX preserves 2*3*4 = 24');
+  assert.ok(mathXml.includes('1. 复算 2*3*4 = 24') && !mathXml.includes('**'), 'exported DOCX strips outer **');
+  assert.ok(mathXml.includes('原始代号 `P-1`；_原文_；~~原文~~'), 'exported DOCX preserves backticks/underscores/tildes');
 });
