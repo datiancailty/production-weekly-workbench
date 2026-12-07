@@ -505,6 +505,30 @@ test('Section 4 import enforces boundaries, preserves spacing/blank lines, and a
   assert.equal(trickyRes.fireText, '与消防队和警察沟通后核对了泵组回执\n隐患治理记录已交消防队。');
   assert.equal(trickyRes.policeText, '5.核对了泵组回执\n随后警察正文保留。');
 
+  // 6b. Title skipping is scoped strictly before Chapter 1 even when station cannot be recognized:
+  // body "已核对QHSE相关工作总结。" is preserved; "五、QHSE相关工作总结报送安排" terminates Section 4 immediately.
+  const titleScopeParas = [
+    '未知站场月度QHSE相关工作总结',
+    '一、高风险作业开展情况',
+    '本月无高风险作业。',
+    '四、与消防队和警察的沟通及问题和信息反馈情况',
+    '1. 与消防队沟通及情况反馈',
+    '已核对QHSE相关工作总结。',
+    '2. 与警察沟通及情况反馈',
+    '5.核对了泵组回执',
+    '已核对QHSE相关工作总结。',
+    '五、QHSE相关工作总结报送安排',
+    'OUT：第五节后文不应进入第四节',
+  ];
+  const titleScopeRes = await QhseWord.parsePreviousReport(
+    buildSyntheticLegacyDoc(titleScopeParas),
+    'unrecognized.doc',
+    { JSZip, QhseLegacyDoc }
+  );
+  assert.equal(titleScopeRes.station, '');
+  assert.equal(titleScopeRes.fireText, '已核对QHSE相关工作总结。');
+  assert.equal(titleScopeRes.policeText, '5.核对了泵组回执\n已核对QHSE相关工作总结。');
+
   // 7. **复算 2*3*4 = 24** strips outer ** across 01/02/03/04 in preview, clipboard, and exported DOCX
   const mathDoc = QhseLogic.buildDocumentModel({
     year: '2026',

@@ -370,11 +370,14 @@
         continue;
       }
 
-      if (!result.station && /QHSE\s*相关工作总结/.test(trimmed)) {
-        const tm = trimmed.match(/^([A-Za-z0-9_-]+)\s*站\s*(\d{1,2})\s*月/);
-        if (tm) {
-          result.station = tm[1];
-          if (!result.month) result.month = String(Number(tm[2]));
+      // Document main title is only recognized/skipped before entering Chapter 1 (section === 0).
+      if (section === 0 && /QHSE\s*相关工作总结/.test(trimmed)) {
+        if (!result.station) {
+          const tm = trimmed.match(/^([A-Za-z0-9_-]+)\s*站\s*(\d{1,2})\s*月/);
+          if (tm) {
+            result.station = tm[1];
+            if (!result.month) result.month = String(Number(tm[2]));
+          }
         }
         continue;
       }
