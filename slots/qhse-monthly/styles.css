@@ -554,6 +554,10 @@ main {
   margin-bottom: 0;
 }
 
+.card-head.tight {
+  margin-bottom: 10px;
+}
+
 .card-head h3 {
   font-size: 15px;
   font-weight: 600;

@@ -195,7 +195,8 @@ test('plain text strips leading bullets/markdown per line and year input allows 
     hazards: [{ day: '5', problem: '测试阀门松动问题', action: '紧固后复测正常' }],
     includeIntro: true,
     security: ['• **对站内卫星电话进行充电测试，工作正常。**'],
-    fireText: '第一行\n• 第二行\n3. 保留编号\n+ 新增巡检\n_跟踪复核_\n> - 嵌套检查',
+    fireText:
+      '• 第一行\n- **第二行**\n3. 保留编号\n+ 新增巡检\n_跟踪复核_\n> > - 嵌套检查\n> + 5. _复核_\n7. > + 复核泵组\n2 * 3 = 6；标签 P_101_A\n> + [试验记录](#record)',
     fireDrill: '开展了合成区消防实战演练。',
     policeText: QhseLogic.DEFAULT_POLICE,
   };
@@ -205,12 +206,14 @@ test('plain text strips leading bullets/markdown per line and year input allows 
 
   const plain = QhseLogic.buildPlainText(doc);
   assert.ok(!plain.includes('•'), 'plain text must not contain • on any line');
-  assert.ok(!plain.includes('*'), 'plain text must not contain * on any line');
   assert.ok(!plain.includes('_跟踪复核_'), 'plain text must strip _emphasis_');
   assert.ok(!plain.includes('+ 新增巡检'), 'plain text must strip + bullet');
   assert.ok(!plain.includes('- 嵌套检查'), 'plain text must strip nested > - bullet');
+  assert.ok(!plain.includes('[试验记录](#record)'), 'plain text must strip markdown link syntax');
   assert.ok(
-    plain.includes('第一行\n第二行\n3. 保留编号\n新增巡检\n跟踪复核\n嵌套检查。开展了合成区消防实战演练。')
+    plain.includes(
+      '第一行\n第二行\n3. 保留编号\n新增巡检\n跟踪复核\n嵌套检查\n5. 复核\n7. 复核泵组\n2 * 3 = 6；标签 P_101_A\n试验记录。开展了合成区消防实战演练。'
+    )
   );
   assert.ok(plain.includes('1. 对站内卫星电话进行充电测试，工作正常。'));
 
@@ -429,4 +432,47 @@ test('Section 4 import enforces boundaries, preserves spacing/blank lines, and a
   );
   assert.equal(spacingRes.fireText, '  F首保留前空格\n\nF尾保留后空格  ');
   assert.equal(spacingRes.policeText, 'P对照');
+
+  // 4. auto5.docx: Word auto-numbered Chapter 5 (Heading1 + same numId/ilvl, no literal 五、) terminates Section 4
+  const auto5Xml =
+    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+    '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>' +
+    '<w:p><w:pPr><w:pStyle w:val="Heading1"/><w:numPr><w:ilvl w:val="0"/><w:numId w:val="10"/></w:numPr></w:pPr><w:r><w:t>社会安全四防措施以及风险防控主要工作简述</w:t></w:r></w:p>' +
+    '<w:p><w:pPr><w:pStyle w:val="Heading1"/><w:numPr><w:ilvl w:val="0"/><w:numId w:val="10"/></w:numPr></w:pPr><w:r><w:t>与消防队和警察的沟通及问题和信息反馈情况</w:t></w:r></w:p>' +
+    '<w:p><w:r><w:t>1. 与消防队沟通及情况反馈</w:t></w:r></w:p>' +
+    '<w:p><w:r><w:t>与消防队沟通后，保留原始回执</w:t></w:r></w:p>' +
+    '<w:p><w:r><w:t>2. 与警察沟通及情况反馈</w:t></w:r></w:p>' +
+    '<w:p><w:r><w:t>P末：已收</w:t></w:r></w:p>' +
+    '<w:p><w:pPr><w:pStyle w:val="Heading1"/><w:numPr><w:ilvl w:val="0"/><w:numId w:val="10"/></w:numPr></w:pPr><w:r><w:t>下月安排</w:t></w:r></w:p>' +
+    '<w:p><w:r><w:t>OUT：第五节专属</w:t></w:r></w:p>' +
+    '</w:body></w:document>';
+  const zAuto5 = new JSZip();
+  zAuto5.file('word/document.xml', auto5Xml);
+  const auto5Res = await QhseWord.parsePreviousReport(
+    await zAuto5.generateAsync({ type: 'uint8array' }),
+    'auto5.docx',
+    { JSZip, QhseLegacyDoc }
+  );
+  assert.equal(auto5Res.fireText, '与消防队沟通后，保留原始回执');
+  assert.equal(auto5Res.policeText, 'P末：已收');
+
+  // 5. narrative.docx: plain body paragraph starting with 与消防队和警察核对后 must NOT be swallowed
+  const narrativeXml =
+    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+    '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>' +
+    '<w:p><w:r><w:t>四、与消防队和警察的沟通及问题和信息反馈情况</w:t></w:r></w:p>' +
+    '<w:p><w:r><w:t>1. 与消防队沟通及情况反馈</w:t></w:r></w:p>' +
+    '<w:p><w:r><w:t>与消防队和警察核对后，保留原始回执</w:t></w:r></w:p>' +
+    '<w:p><w:r><w:t>2. 与警察沟通及情况反馈</w:t></w:r></w:p>' +
+    '<w:p><w:r><w:t>P末：已收</w:t></w:r></w:p>' +
+    '</w:body></w:document>';
+  const zNarrative = new JSZip();
+  zNarrative.file('word/document.xml', narrativeXml);
+  const narrativeRes = await QhseWord.parsePreviousReport(
+    await zNarrative.generateAsync({ type: 'uint8array' }),
+    'narrative.docx',
+    { JSZip, QhseLegacyDoc }
+  );
+  assert.equal(narrativeRes.fireText, '与消防队和警察核对后，保留原始回执');
+  assert.equal(narrativeRes.policeText, 'P末：已收');
 });

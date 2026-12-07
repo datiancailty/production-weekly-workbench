@@ -265,14 +265,25 @@
       .replace(/&amp;/g, '&');
   }
 
-  function extractParagraphsFromDocxXml(xmlText) {
-    const paragraphs = [];
+  function extractParagraphEntriesFromDocxXml(xmlText) {
+    const entries = [];
     const pMatches = xmlText.match(/<w:p\b[^>]*\/>|<w:p\b[\s\S]*?<\/w:p>/g) || [];
     for (const pXml of pMatches) {
       if (pXml.endsWith('/>')) {
-        paragraphs.push('');
+        entries.push({ text: '', isHeading1: false, numId: null, ilvl: null });
         continue;
       }
+      const pPrMatch = pXml.match(/<w:pPr\b[\s\S]*?<\/w:pPr>/);
+      const pPr = pPrMatch ? pPrMatch[0] : '';
+      const styleMatch = pPr.match(/<w:pStyle\b[^>]*w:val="([^"]+)"/);
+      const pStyle = styleMatch ? styleMatch[1] : '';
+      const isHeading1 =
+        /^(?:Heading\s*1|1|标题\s*1)$/i.test(pStyle) || /<w:outlineLvl\b[^>]*w:val="0"/.test(pPr);
+      const numIdMatch = pPr.match(/<w:numId\b[^>]*w:val="([^"]+)"/);
+      const ilvlMatch = pPr.match(/<w:ilvl\b[^>]*w:val="([^"]+)"/);
+      const numId = numIdMatch ? numIdMatch[1] : null;
+      const ilvl = ilvlMatch ? ilvlMatch[1] : numId ? '0' : null;
+
       const tokens = [];
       const re = /<w:t\b[^>]*>([\s\S]*?)<\/w:t>|<w:tab\b[^>]*\/>|<w:br\b[^>]*\/>/g;
       let m;
@@ -282,9 +293,20 @@
         else tokens.push('\n');
       }
       const joined = tokens.join('').replace(/\u00a0/g, ' ');
-      joined.split('\n').forEach((line) => paragraphs.push(line));
+      joined.split('\n').forEach((line, idx) => {
+        entries.push({
+          text: line,
+          isHeading1: idx === 0 ? isHeading1 : false,
+          numId: idx === 0 ? numId : null,
+          ilvl: idx === 0 ? ilvl : null,
+        });
+      });
     }
-    return paragraphs;
+    return entries;
+  }
+
+  function extractParagraphsFromDocxXml(xmlText) {
+    return extractParagraphEntriesFromDocxXml(xmlText).map((e) => e.text);
   }
 
   function stripLeadingNumber(line) {
@@ -304,7 +326,10 @@
   const POLICE_SUB_RE =
     /^(?:\d+[.、．\s]*|（\d+）\s*|\(\d+\)\s*)?与警察沟通(?:及(?:问题和)?情况反馈|情况反馈)?(?:\s*$|(?:\s*[：:]\s*)(.+)$)/;
 
-  function parseSectionsFromParagraphs(paragraphs, filename = '') {
+  const SEC4_HEADING_RE =
+    /^(?:四[、.．\s]*|\d+[.、．\s]*)?与消防队和警察(?:的)?(?:沟通|联系|联络|情况反馈)(?:[^，。；！？]*)$/;
+
+  function parseSectionsFromParagraphs(paragraphs, filename = '', entries = null) {
     const result = {
       station: '',
       year: '',
@@ -325,10 +350,14 @@
 
     let section = 0;
     let sec4Sub = 0;
+    let chapterNumId = null;
+    let chapterIlvl = null;
     const fireLines = [];
     const policeLines = [];
 
-    for (const rawLine of paragraphs) {
+    for (let i = 0; i < paragraphs.length; i += 1) {
+      const rawLine = paragraphs[i];
+      const entry = entries ? entries[i] : null;
       const trimmed = rawLine.trim();
 
       if (!trimmed) {
@@ -350,24 +379,45 @@
       if (/^(?:一[、.．\s]*|\d+[.、．\s]*)?高风险作业/.test(trimmed)) {
         section = 1;
         sec4Sub = 0;
+        if (entry?.numId) {
+          chapterNumId = entry.numId;
+          chapterIlvl = entry.ilvl;
+        }
         continue;
       }
       if (/^(?:二[、.．\s]*|\d+[.、．\s]*)?隐患治理/.test(trimmed)) {
         section = 2;
         sec4Sub = 0;
+        if (entry?.numId) {
+          chapterNumId = entry.numId;
+          chapterIlvl = entry.ilvl;
+        }
         continue;
       }
       if (/^(?:三[、.．\s]*|\d+[.、．\s]*)?社会安全四防/.test(trimmed)) {
         section = 3;
         sec4Sub = 0;
+        if (entry?.numId) {
+          chapterNumId = entry.numId;
+          chapterIlvl = entry.ilvl;
+        }
         continue;
       }
-      if (/^(?:四[、.．\s]*|\d+[.、．\s]*)?与消防队和警察/.test(trimmed)) {
+      if (SEC4_HEADING_RE.test(trimmed)) {
         section = 4;
         sec4Sub = 0;
+        if (entry?.numId) {
+          chapterNumId = entry.numId;
+          chapterIlvl = entry.ilvl;
+        }
         continue;
       }
-      if (section === 4 && /^(?:[五六七八九十]+[、.．\s]|第[五六七八九十\d]+[章部分节])/.test(trimmed)) {
+      if (
+        section === 4 &&
+        (/^(?:[五六七八九十]+[、.．\s]|第[五六七八九十\d]+[章部分节])/.test(trimmed) ||
+          entry?.isHeading1 ||
+          (chapterNumId !== null && entry?.numId === chapterNumId && entry?.ilvl === chapterIlvl))
+      ) {
         section = 5;
         sec4Sub = 0;
         continue;
@@ -429,6 +479,7 @@
       bytes[0] === 0xd0 && bytes[1] === 0xcf && bytes[2] === 0x11 && bytes[3] === 0xe0;
 
     let paragraphs;
+    let entries = null;
     let format;
     if (isZip) {
       if (!JSZipCtor) throw new Error('本地 JSZip 未加载，无法解析 .docx');
@@ -436,7 +487,8 @@
       const docEntry = zip.file('word/document.xml');
       if (!docEntry) throw new Error('无效的 .docx 文件：缺少 word/document.xml');
       const xml = await docEntry.async('string');
-      paragraphs = extractParagraphsFromDocxXml(xml);
+      entries = extractParagraphEntriesFromDocxXml(xml);
+      paragraphs = entries.map((e) => e.text);
       format = 'docx';
     } else if (isOle) {
       if (!legacyDoc) throw new Error('本地旧版 DOC 解析器未加载');
@@ -447,7 +499,7 @@
       throw new Error('仅支持标准 .docx 或 Word 97–2003 二进制 .doc 文件');
     }
 
-    const sections = parseSectionsFromParagraphs(paragraphs, filename);
+    const sections = parseSectionsFromParagraphs(paragraphs, filename, entries);
     return { format, paragraphs, ...sections };
   }
 
