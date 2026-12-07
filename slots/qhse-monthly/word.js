@@ -326,8 +326,13 @@
   const POLICE_SUB_RE =
     /^(?:\d+[.、．\s]*|（\d+）\s*|\(\d+\)\s*)?与警察沟通(?:及(?:问题和)?情况反馈|情况反馈)?(?:\s*$|(?:\s*[：:]\s*)(.+)$)/;
 
+  const SEC1_HEADING_RE = /^(?:一[、.．\s]*|\d+[.、．\s]*)?高风险作业(?:开展)?情况\s*$/;
+  const SEC2_HEADING_RE = /^(?:二[、.．\s]*|\d+[.、．\s]*)?隐患治理(?:情况|工作)?\s*$/;
+  const SEC3_HEADING_RE = /^(?:三[、.．\s]*|\d+[.、．\s]*)?社会安全四防(?:措施)?(?:以及风险防控主要工作简述|及风险防控[^，。；！？]*)?\s*$/;
   const SEC4_HEADING_RE =
-    /^(?:四[、.．\s]*|\d+[.、．\s]*)?与消防队和警察(?:的)?(?:沟通|联系|联络|情况反馈)(?:[^，。；！？]*)$/;
+    /^(?:四[、.．\s]*|\d+[.、．\s]*)?与消防队和警察(?:的)?(?:沟通|联系|联络)(?:及(?:问题和)?信息反馈(?:情况)?|及情况反馈)?\s*$/;
+  const SEC5_HEADING_RE =
+    /^(?:[五六七八九十]+[、.．\s]\s*\S|第[五六七八九十\d]+[章部分节]|[5-9][.、．]\s*[^，。；！？\d][^，。；！？]{0,24}$)/;
 
   function parseSectionsFromParagraphs(paragraphs, filename = '', entries = null) {
     const result = {
@@ -375,8 +380,12 @@
         continue;
       }
 
-      // Recognize chapter headings with or without literal numbering (compatible with Word w:numPr).
-      if (/^(?:一[、.．\s]*|\d+[.、．\s]*)?高风险作业/.test(trimmed)) {
+      const isExplicitChapterHeading = Boolean(
+        entry?.isHeading1 || (chapterNumId !== null && entry?.numId === chapterNumId && entry?.ilvl === chapterIlvl)
+      );
+
+      // Recognize chapter headings strictly so narrative sentences inside Section 4 are never swallowed or misrouted.
+      if (SEC1_HEADING_RE.test(trimmed) || (isExplicitChapterHeading && /高风险作业/.test(trimmed))) {
         section = 1;
         sec4Sub = 0;
         if (entry?.numId) {
@@ -385,7 +394,7 @@
         }
         continue;
       }
-      if (/^(?:二[、.．\s]*|\d+[.、．\s]*)?隐患治理/.test(trimmed)) {
+      if (SEC2_HEADING_RE.test(trimmed) || (isExplicitChapterHeading && /隐患治理/.test(trimmed))) {
         section = 2;
         sec4Sub = 0;
         if (entry?.numId) {
@@ -394,7 +403,7 @@
         }
         continue;
       }
-      if (/^(?:三[、.．\s]*|\d+[.、．\s]*)?社会安全四防/.test(trimmed)) {
+      if (SEC3_HEADING_RE.test(trimmed) || (isExplicitChapterHeading && /社会安全四防/.test(trimmed))) {
         section = 3;
         sec4Sub = 0;
         if (entry?.numId) {
@@ -403,7 +412,7 @@
         }
         continue;
       }
-      if (SEC4_HEADING_RE.test(trimmed)) {
+      if (SEC4_HEADING_RE.test(trimmed) || (isExplicitChapterHeading && /与消防队和警察/.test(trimmed))) {
         section = 4;
         sec4Sub = 0;
         if (entry?.numId) {
@@ -412,12 +421,7 @@
         }
         continue;
       }
-      if (
-        section === 4 &&
-        (/^(?:[五六七八九十]+[、.．\s]|第[五六七八九十\d]+[章部分节])/.test(trimmed) ||
-          entry?.isHeading1 ||
-          (chapterNumId !== null && entry?.numId === chapterNumId && entry?.ilvl === chapterIlvl))
-      ) {
+      if (section === 4 && (SEC5_HEADING_RE.test(trimmed) || isExplicitChapterHeading)) {
         section = 5;
         sec4Sub = 0;
         continue;

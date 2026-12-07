@@ -196,7 +196,7 @@ test('plain text strips leading bullets/markdown per line and year input allows 
     includeIntro: true,
     security: ['• **对站内卫星电话进行充电测试，工作正常。**'],
     fireText:
-      '• 第一行\n- **第二行**\n3. 保留编号\n+ 新增巡检\n_跟踪复核_\n> > - 嵌套检查\n> + 5. _复核_\n7. > + 复核泵组\n2 * 3 = 6；标签 P_101_A\n> + [试验记录](#record)',
+      '• 第一行\n- **第二行**\n3. 保留编号\n+ 新增巡检\n_跟踪复核_\n> > - 嵌套检查\n> + 5. _复核_\n7、> + 复核泵组\n2 * 3 = 6；标签 P_101_A\n7. > + [泵组记录](docs/Pump(2).pdf)',
     fireDrill: '开展了合成区消防实战演练。',
     policeText: QhseLogic.DEFAULT_POLICE,
   };
@@ -209,10 +209,10 @@ test('plain text strips leading bullets/markdown per line and year input allows 
   assert.ok(!plain.includes('_跟踪复核_'), 'plain text must strip _emphasis_');
   assert.ok(!plain.includes('+ 新增巡检'), 'plain text must strip + bullet');
   assert.ok(!plain.includes('- 嵌套检查'), 'plain text must strip nested > - bullet');
-  assert.ok(!plain.includes('[试验记录](#record)'), 'plain text must strip markdown link syntax');
+  assert.ok(!plain.includes('.pdf)'), 'plain text must strip markdown link with nested parentheses');
   assert.ok(
     plain.includes(
-      '第一行\n第二行\n3. 保留编号\n新增巡检\n跟踪复核\n嵌套检查\n5. 复核\n7. 复核泵组\n2 * 3 = 6；标签 P_101_A\n试验记录。开展了合成区消防实战演练。'
+      '第一行\n第二行\n3. 保留编号\n新增巡检\n跟踪复核\n嵌套检查\n5. 复核\n7、复核泵组\n2 * 3 = 6；标签 P_101_A\n7. 泵组记录。开展了合成区消防实战演练。'
     )
   );
   assert.ok(plain.includes('1. 对站内卫星电话进行充电测试，工作正常。'));
@@ -475,4 +475,22 @@ test('Section 4 import enforces boundaries, preserves spacing/blank lines, and a
   );
   assert.equal(narrativeRes.fireText, '与消防队和警察核对后，保留原始回执');
   assert.equal(narrativeRes.policeText, 'P末：已收');
+
+  // 6. pump-receipt / hazard-record / 5.下月安排 in binary DOC
+  const trickyParas = [
+    '四、与消防队和警察的沟通及问题和信息反馈情况',
+    '1. 与消防队沟通及情况反馈',
+    '与消防队和警察沟通后核对了泵组回执',
+    '隐患治理记录已交消防队。',
+    '2. 与警察沟通及情况反馈',
+    'P末：已收',
+    '5.下月安排',
+    'OUT：第五节专属',
+  ];
+  const trickyRes = await QhseWord.parsePreviousReport(buildSyntheticLegacyDoc(trickyParas), 'tricky.doc', {
+    JSZip,
+    QhseLegacyDoc,
+  });
+  assert.equal(trickyRes.fireText, '与消防队和警察沟通后核对了泵组回执\n隐患治理记录已交消防队。');
+  assert.equal(trickyRes.policeText, 'P末：已收');
 });

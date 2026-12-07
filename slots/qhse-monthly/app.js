@@ -77,12 +77,12 @@ X月X日，处理XXX问题，XXX（整改措施）后XXX（测试/恢复结果�
 
   function stripLineMarkdown(line) {
     let s = stripPrefixes(line);
-    const numMatch = s.match(/^(\d+[.、．]\s+)(.*)$/);
+    const numMatch = s.match(/^(\d+[.、．]\s*)(.*)$/);
     if (numMatch) {
       s = numMatch[1] + stripPrefixes(numMatch[2]);
     }
     s = s
-      .replace(/!?\[([^\]]+)\]\([^)]*\)/g, '$1')
+      .replace(/!?\[([^\]]+)\]\((?:[^()\n]|\([^()\n]*\))*\)/g, '$1')
       .replace(/\*\*([^*\n]+)\*\*/g, '$1')
       .replace(/__([^_\n]+)__/g, '$1')
       .replace(/~~([^~\n]+)~~/g, '$1')
