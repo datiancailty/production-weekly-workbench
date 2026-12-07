@@ -285,7 +285,7 @@
       const ilvl = ilvlMatch ? ilvlMatch[1] : numId ? '0' : null;
 
       const tokens = [];
-      const re = /<w:t\b[^>]*>([\s\S]*?)<\/w:t>|<w:tab\b[^>]*\/>|<w:br\b[^>]*\/>/g;
+      const re = /<w:t\b[^>]*>([\s\S]*?)<\/w:t>|<w:tab\b[^>]*(?:\/>|><\/w:tab>)|<w:(?:br|cr)\b[^>]*(?:\/>|><\/w:(?:br|cr)>)/g;
       let m;
       while ((m = re.exec(pXml)) !== null) {
         if (m[1] !== undefined) tokens.push(decodeXmlEntities(m[1]));

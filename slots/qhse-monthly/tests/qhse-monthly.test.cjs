@@ -529,6 +529,26 @@ test('Section 4 import enforces boundaries, preserves spacing/blank lines, and a
   assert.equal(titleScopeRes.fireText, '已核对QHSE相关工作总结。');
   assert.equal(titleScopeRes.policeText, '5.核对了泵组回执\n已核对QHSE相关工作总结。');
 
+  // 6c. DOCX <w:cr/> behaves like <w:br/> line break so raw-line ^[五六七八九十]+、 terminates Section 4
+  const crXml =
+    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+    '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>' +
+    '<w:p><w:r><w:t>四、与消防队和警察的沟通及问题和信息反馈情况</w:t></w:r></w:p>' +
+    '<w:p><w:r><w:t>1. 与消防队沟通及情况反馈</w:t></w:r></w:p>' +
+    '<w:p><w:r><w:t>消防正文正常。</w:t></w:r></w:p>' +
+    '<w:p><w:r><w:t>2. 与警察沟通及情况反馈</w:t></w:r></w:p>' +
+    '<w:p><w:r><w:t>5.核对了泵组回执</w:t><w:cr/><w:t xml:space="preserve">  缩进延续行</w:t><w:cr/><w:t>五、QHSE相关工作总结报送安排</w:t><w:cr/><w:t>OUT：第五节后文</w:t></w:r></w:p>' +
+    '</w:body></w:document>';
+  const zCr = new JSZip();
+  zCr.file('word/document.xml', crXml);
+  const crRes = await QhseWord.parsePreviousReport(
+    await zCr.generateAsync({ type: 'uint8array' }),
+    'word-carriage-return.docx',
+    { JSZip, QhseLegacyDoc }
+  );
+  assert.equal(crRes.fireText, '消防正文正常。');
+  assert.equal(crRes.policeText, '5.核对了泵组回执\n  缩进延续行');
+
   // 7. **复算 2*3*4 = 24** strips outer ** across 01/02/03/04 in preview, clipboard, and exported DOCX
   const mathDoc = QhseLogic.buildDocumentModel({
     year: '2026',
