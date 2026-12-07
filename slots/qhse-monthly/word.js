@@ -379,51 +379,53 @@
         continue;
       }
 
-      const isExplicitChapterHeading = Boolean(
-        entry?.isHeading1 || (chapterNumId !== null && entry?.numId === chapterNumId && entry?.ilvl === chapterIlvl)
-      );
-
-      // Recognize chapter headings strictly so narrative sentences inside Section 4 are never swallowed or misrouted.
-      if (SEC1_HEADING_RE.test(trimmed) || (isExplicitChapterHeading && /高风险作业/.test(trimmed))) {
-        section = 1;
-        sec4Sub = 0;
-        if (entry?.numId) {
-          chapterNumId = entry.numId;
-          chapterIlvl = entry.ilvl;
+      // Once inside Section 4, ONLY a raw line starting with ^[五六七八九十]+、 can terminate Section 4.
+      if (section === 4) {
+        if (SEC5_HEADING_RE.test(rawLine)) {
+          section = 5;
+          sec4Sub = 0;
+          continue;
         }
-        continue;
-      }
-      if (SEC2_HEADING_RE.test(trimmed) || (isExplicitChapterHeading && /隐患治理/.test(trimmed))) {
-        section = 2;
-        sec4Sub = 0;
-        if (entry?.numId) {
-          chapterNumId = entry.numId;
-          chapterIlvl = entry.ilvl;
+      } else if (section < 4) {
+        const isExplicitChapterHeading = Boolean(
+          entry?.isHeading1 || (chapterNumId !== null && entry?.numId === chapterNumId && entry?.ilvl === chapterIlvl)
+        );
+        if (SEC1_HEADING_RE.test(trimmed) || (isExplicitChapterHeading && /高风险作业/.test(trimmed))) {
+          section = 1;
+          sec4Sub = 0;
+          if (entry?.numId) {
+            chapterNumId = entry.numId;
+            chapterIlvl = entry.ilvl;
+          }
+          continue;
         }
-        continue;
-      }
-      if (SEC3_HEADING_RE.test(trimmed) || (isExplicitChapterHeading && /社会安全四防/.test(trimmed))) {
-        section = 3;
-        sec4Sub = 0;
-        if (entry?.numId) {
-          chapterNumId = entry.numId;
-          chapterIlvl = entry.ilvl;
+        if (SEC2_HEADING_RE.test(trimmed) || (isExplicitChapterHeading && /隐患治理/.test(trimmed))) {
+          section = 2;
+          sec4Sub = 0;
+          if (entry?.numId) {
+            chapterNumId = entry.numId;
+            chapterIlvl = entry.ilvl;
+          }
+          continue;
         }
-        continue;
-      }
-      if (SEC4_HEADING_RE.test(trimmed) || (isExplicitChapterHeading && /与消防队和警察/.test(trimmed))) {
-        section = 4;
-        sec4Sub = 0;
-        if (entry?.numId) {
-          chapterNumId = entry.numId;
-          chapterIlvl = entry.ilvl;
+        if (SEC3_HEADING_RE.test(trimmed) || (isExplicitChapterHeading && /社会安全四防/.test(trimmed))) {
+          section = 3;
+          sec4Sub = 0;
+          if (entry?.numId) {
+            chapterNumId = entry.numId;
+            chapterIlvl = entry.ilvl;
+          }
+          continue;
         }
-        continue;
-      }
-      if (section === 4 && SEC5_HEADING_RE.test(rawLine)) {
-        section = 5;
-        sec4Sub = 0;
-        continue;
+        if (SEC4_HEADING_RE.test(trimmed) || (isExplicitChapterHeading && /与消防队和警察/.test(trimmed))) {
+          section = 4;
+          sec4Sub = 0;
+          if (entry?.numId) {
+            chapterNumId = entry.numId;
+            chapterIlvl = entry.ilvl;
+          }
+          continue;
+        }
       }
 
       // Match Section 4 sub-headings only inside Section 4 (or standalone docs with no prior chapters),

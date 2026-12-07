@@ -112,7 +112,7 @@ X月X日，处理XXX问题，XXX（整改措施）后XXX（测试/恢复结果�
     const customType = String(item.customType || '').trim();
     const allTypes = [...types, ...(customType ? [customType] : [])];
     const typePart = allTypes.length ? `，涉及${allTypes.join('、')}` : '';
-    return `${datePart}，${partnerPart}${contentPart}${typePart}，作业之前已办理危险作业许可，按照规范要求进行作业。`;
+    return stripBold(`${datePart}，${partnerPart}${contentPart}${typePart}，作业之前已办理危险作业许可，按照规范要求进行作业。`);
   }
 
   function formatHazardLine(item, month) {
@@ -124,7 +124,7 @@ X月X日，处理XXX问题，XXX（整改措施）后XXX（测试/恢复结果�
       .trim()
       .replace(/[，,、；;。]*隐患消除[。.]?$/, '')
       .replace(/[。；，,]+$/, '');
-    return act ? `${datePart}，${prob}，${act}，隐患消除。` : `${datePart}，${prob}，隐患消除。`;
+    return stripBold(act ? `${datePart}，${prob}，${act}，隐患消除。` : `${datePart}，${prob}，隐患消除。`);
   }
 
   function getHazardCounts(hazards, hazardOverride) {
