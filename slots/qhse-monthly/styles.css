@@ -322,6 +322,10 @@ main {
   flex-wrap: wrap;
 }
 
+.quick-actions.end {
+  justify-content: flex-end;
+}
+
 /* 按钮体系 */
 .btn {
   display: inline-flex;
@@ -344,6 +348,11 @@ main {
 .btn:hover {
   background: var(--surface-muted);
   border-color: #a1a1aa;
+}
+
+.btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
 }
 
 .btn.primary {
@@ -811,15 +820,24 @@ textarea[readonly] {
   padding: 10px 12px;
 }
 
-.prompt-panel summary {
+.prompt-panel > summary {
   cursor: pointer;
   font-weight: 600;
   font-size: 12.5px;
   color: var(--text-secondary);
 }
 
-.prompt-panel label {
+.prompt-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
   margin-top: 10px;
+}
+
+.prompt-panel label {
+  margin-top: 8px;
 }
 
 .prompt-text {
@@ -831,17 +849,43 @@ textarea[readonly] {
   color: var(--text) !important;
 }
 
-.ai-manual-paste {
-  border: 1px dashed var(--line-strong);
-  border-radius: var(--radius-sm);
-  background: var(--surface-subtle);
-  padding: 10px 12px;
-  display: grid;
-  gap: 8px;
+.prompt-text[readonly] {
+  background: var(--locked-bg) !important;
+  color: var(--text-secondary) !important;
 }
 
-.ai-manual-paste[hidden] {
-  display: none;
+.github-sync-panel {
+  margin-top: 10px;
+  padding: 9px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px dashed var(--line-strong);
+  background: var(--surface);
+}
+
+.github-sync-panel > summary {
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.github-sync-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 8px;
+}
+
+.github-sync-row input[type="password"] {
+  flex: 1 1 240px;
+  margin-top: 0;
+}
+
+.github-sync-hint {
+  margin: 6px 0 0;
+  font-size: 11.5px;
+  color: var(--muted);
 }
 
 /* Word 挖空式隐患数量统计（对齐周报助手检漏正文风格） */

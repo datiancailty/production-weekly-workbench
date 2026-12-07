@@ -595,3 +595,214 @@ test('Section 4 import enforces boundaries, preserves spacing/blank lines, and a
   assert.ok(mathXml.includes('复算 2*3*4 = 24作业') && mathXml.includes('复算 2*3*4 = 24正常') && !mathXml.includes('**'), 'exported DOCX strips outer ** across 01/02/03/04');
   assert.ok(mathXml.includes('原始代号 `P-1`；_原文_；~~原文~~'), 'exported DOCX preserves backticks/underscores/tildes');
 });
+
+function createMemoryStorage() {
+  const map = new Map();
+  return {
+    getItem(k) {
+      return map.has(k) ? map.get(k) : null;
+    },
+    setItem(k, v) {
+      map.set(k, String(v));
+    },
+    removeItem(k) {
+      map.delete(k);
+    },
+  };
+}
+
+test('slot2 prompts.js local edit/save/reset, PAT isolation, and mock GitHub GET/PUT sync', async () => {
+  const vm = require('node:vm');
+  const storage = createMemoryStorage();
+  const defaults = QhseLogic.getDefaultPrompts();
+  assert.ok(defaults.highrisk.includes('高风险作业'));
+  assert.ok(defaults.hazard.includes('隐患治理'));
+  assert.ok(defaults.security.includes('四防'));
+
+  // Local save & reload
+  const edited = {
+    highrisk: `${defaults.highrisk}\n补充规则：支持 \`反引号\` 与 \${变量} 与中文标点。`,
+    hazard: defaults.hazard,
+    security: defaults.security,
+  };
+  QhseLogic.saveLocalPrompts(edited, storage);
+  const loaded = QhseLogic.loadLocalPrompts(storage);
+  assert.equal(loaded.prompts.highrisk, edited.highrisk);
+  assert.equal(loaded.customFlags.highrisk, true);
+  assert.equal(loaded.customFlags.hazard, false);
+
+  // Reset single section
+  QhseLogic.resetLocalPrompt('highrisk', storage);
+  assert.equal(QhseLogic.loadLocalPrompts(storage).customFlags.highrisk, false);
+
+  // PAT saved only in pww:github:pat, never in JSON draft
+  QhseLogic.saveGithubPat('ghp_mock_slot2_only_local', storage);
+  assert.equal(storage.getItem('pww:github:pat'), 'ghp_mock_slot2_only_local');
+  const draft = QhseLogic.serializeDraft(
+    { year: '2026', month: '12', station: 'SYNTH' },
+    { highrisk: '原始测试记录' },
+    { highrisk: '1. 未确认缓冲甲', hazard: '', security: '' }
+  );
+  assert.ok(!draft.includes('ghp_mock_slot2_only_local'), 'PAT must never enter JSON draft');
+  const restoredWithBuf = QhseLogic.parseDraft(draft);
+  assert.equal(restoredWithBuf.aiOutputs.highrisk, '1. 未确认缓冲甲');
+  const legacyDraft = JSON.stringify({ schema: 'qhse-monthly-draft-v1', data: { year: '2026', month: '11', station: 'B' } });
+  assert.equal(QhseLogic.parseDraft(legacyDraft).aiOutputs.highrisk, '', 'missing aiOutputs clears stale buffer');
+
+  // Mock GitHub GET + PUT with UTF-8 Chinese Base64 & data-safe serialization
+  const calls = [];
+  const mockFetch = async (url, init) => {
+    calls.push({ url, init });
+    if (init.method === 'GET') {
+      return { ok: true, status: 200, json: async () => ({ sha: 'sha-slot2-abc123' }) };
+    }
+    return { ok: true, status: 200, json: async () => ({ content: { sha: 'sha-slot2-new' } }) };
+  };
+
+  const res = await QhseLogic.syncPromptsToGithub(edited, { fetchFn: mockFetch, storage });
+  assert.equal(res.ok, true);
+  assert.equal(res.message, '已同步至 GitHub main，约 1 分钟后全网生效');
+  assert.equal(calls.length, 2);
+  assert.equal(
+    calls[0].url,
+    'https://api.github.com/repos/datiancailty/production-weekly-workbench/contents/slots/qhse-monthly/prompts.js?ref=main'
+  );
+  assert.equal(calls[0].init.redirect, 'manual');
+  assert.equal(
+    calls[1].url,
+    'https://api.github.com/repos/datiancailty/production-weekly-workbench/contents/slots/qhse-monthly/prompts.js'
+  );
+  assert.equal(calls[1].init.method, 'PUT');
+  assert.equal(calls[1].init.redirect, 'manual');
+
+  const putBody = JSON.parse(calls[1].init.body);
+  assert.equal(putBody.branch, 'main');
+  assert.equal(putBody.sha, 'sha-slot2-abc123');
+  assert.equal(putBody.message, 'chore(qhse-monthly): sync prompt templates');
+
+  const decodedSource = Buffer.from(putBody.content, 'base64').toString('utf8');
+  assert.ok(!decodedSource.includes('原始测试记录'), 'sync payload must never contain raw records');
+  assert.ok(!decodedSource.includes('ghp_mock_slot2_only_local'), 'sync payload must never contain PAT');
+
+  const sandbox = { module: { exports: {} }, globalThis: {} };
+  vm.runInNewContext(decodedSource, sandbox);
+  assert.equal(sandbox.module.exports.highrisk, edited.highrisk);
+
+  // Error paths: 401, 403, 404, 409, network failure, redirect blocked
+  for (const [status, expected] of [
+    [401, '401'],
+    [403, '403'],
+    [404, '404'],
+    [409, '409'],
+  ]) {
+    await assert.rejects(
+      () =>
+        QhseLogic.syncPromptsToGithub(edited, {
+          storage,
+          fetchFn: async () => ({ ok: false, status }),
+        }),
+      (err) => err.message.includes(expected)
+    );
+  }
+
+  await assert.rejects(
+    () =>
+      QhseLogic.syncPromptsToGithub(edited, {
+        storage,
+        fetchFn: async () => {
+          throw new TypeError('Failed to fetch');
+        },
+      }),
+    /网络连接失败/
+  );
+
+  await assert.rejects(
+    () =>
+      QhseLogic.syncPromptsToGithub(edited, {
+        storage,
+        fetchFn: async () => ({ ok: false, status: 0, type: 'opaqueredirect' }),
+      }),
+    /重定向/
+  );
+
+  await assert.rejects(
+    () =>
+      QhseLogic.syncPromptsToGithub(edited, {
+        storage,
+        fetchFn: async () => ({ ok: false, status: 302, type: 'basic' }),
+      }),
+    /重定向/
+  );
+
+  QhseLogic.clearGithubPat(storage);
+  await assert.rejects(
+    () => QhseLogic.syncPromptsToGithub(edited, { storage, fetchFn: mockFetch }),
+    /Personal Access Token/
+  );
+
+  // Verify CSP, copy accuracy, and two-stage buffer controls in slot2 HTML
+  const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+  assert.ok(html.includes('connect-src https://api.github.com'), 'slot2 CSP must allow only api.github.com');
+  assert.ok(!html.includes('再粘贴结果自动拆条'), 'slot2 section 01 copy must not claim auto-split on paste');
+  assert.ok(html.includes('id="aiOutputHighRisk"') && html.includes('data-apply-ai="highrisk"'));
+  assert.ok(html.includes('id="aiOutputHazard"') && html.includes('data-apply-ai="hazard"'));
+  assert.ok(html.includes('id="aiOutputSecurity"') && html.includes('data-apply-ai="security"'));
+});
+
+test('slot2 single-section sync decodes remote prompts.js (UTF-8 Base64) and preserves other two remote sections', async () => {
+  const vm = require('node:vm');
+  const storage = createMemoryStorage();
+  QhseLogic.saveGithubPat('ghp_mock_remote_merge_token', storage);
+
+  const remotePrompts = {
+    highrisk: '远端第1节模板（含中文与特殊符号 })）',
+    hazard: '远端第2节模板（同事刚更新的远端版本）',
+    security: '远端第3节模板（保留远端原值）',
+  };
+  const remoteSource = QhseLogic.serializePromptsModule(remotePrompts);
+  // Simulate GitHub Contents API base64 with embedded line breaks
+  const rawB64 = Buffer.from(remoteSource, 'utf8').toString('base64');
+  const chunkedB64 = rawB64.replace(/(.{60})/g, '$1\n');
+
+  // Local storage has different customized hazard/security that must NOT overwrite remote when syncing highrisk
+  QhseLogic.saveLocalPrompts(
+    {
+      highrisk: '本地第1节新模板（准备同步）',
+      hazard: '本地第2节已保存定制（不应覆盖远端）',
+      security: '本地第3节已保存定制（不应覆盖远端）',
+    },
+    storage
+  );
+
+  let putBody = null;
+  const mockFetch = async (url, init) => {
+    if (init.method === 'GET') {
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({ sha: 'sha-remote-v2', content: chunkedB64 }),
+      };
+    }
+    putBody = JSON.parse(init.body);
+    return { ok: true, status: 200, json: async () => ({ content: { sha: 'sha-remote-v3' } }) };
+  };
+
+  const res = await QhseLogic.syncPromptsToGithub(
+    {
+      highrisk: '本地第1节新模板（准备同步）',
+      hazard: '本地第2节已保存定制（不应覆盖远端）',
+      security: '本地第3节已保存定制（不应覆盖远端）',
+    },
+    { section: 'highrisk', fetchFn: mockFetch, storage }
+  );
+
+  assert.equal(res.ok, true);
+  assert.ok(putBody && putBody.sha === 'sha-remote-v2');
+  const uploadedSource = Buffer.from(putBody.content, 'base64').toString('utf8');
+  const sandbox = { module: { exports: {} }, globalThis: {} };
+  vm.runInNewContext(uploadedSource, sandbox);
+
+  assert.equal(sandbox.module.exports.highrisk, '本地第1节新模板（准备同步）');
+  assert.equal(sandbox.module.exports.hazard, remotePrompts.hazard, 'hazard must strictly preserve remote value');
+  assert.equal(sandbox.module.exports.security, remotePrompts.security, 'security must strictly preserve remote value');
+});

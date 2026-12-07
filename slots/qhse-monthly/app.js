@@ -20,31 +20,271 @@
   const DEFAULT_POLICE =
     '加强日常安保管理，防撞门常开、站场及倒班村大门要及时关闭；加强社会安全管理工作提示，加强外来作业人员、行政维修人员管理和安全防控与检查；加强特殊敏感时段、节假日和日常社会安全管理及可疑人员管理，全员提高警惕，确保站场人员安全、平稳安全输气生产。';
 
-  const PROMPTS = {
-    highrisk: `你是具有天然气长输管道压气站生产运行、设备维护及QHSE管理经验的专业工程师，熟悉中乌管道合资公司（ATG）WKC3站运行情况。
-请根据我提供的原始工作记录，整理输出「一、高风险作业开展情况」正文，严格遵守：
-1. 固定句式：
-单日：X月X日，开展XXX工作/作业，涉及XXX作业，作业之前已办理危险作业许可，按照规范要求进行作业。
-多日：X月X日到X月X日，开展XXX工作/作业，涉及XXX作业，作业之前已办理危险作业许可，按照规范要求进行作业。
-2. 保留设备名称、编号及数量；省略维修结果、测试结果和隐患整改结论。
-3. 危险作业类型严格按原始信息填写（标准用词：高处作业、动火作业、动土作业、吊装作业、危险气体作业、有限空间作业、临时用电作业），严禁自行增删。
-4. 俄语/英语原始记录先转为规范中文；使用“1. 2. 3.”连续编号，每条独立成段，不加Markdown星号或前置圆点，直接输出正文。`,
-    hazard: `你是具有天然气长输管道压气站生产运行、设备维护及QHSE管理经验的专业工程师，熟悉中乌管道合资公司（ATG）WKC3站运行情况。
-请根据我提供的原始工作记录，整理输出「二、隐患治理情况」正文，严格遵守：
-1. 固定句式（统一用“处理XXX问题”起句，默认按“隐患消除。”收尾）：
-X月X日，处理XXX问题，XXX（整改措施）后XXX（测试/恢复结果），隐患消除。
-2. 保留具体日期、设备名称、设备编号、故障现象、实际整改措施及测试结果。
-3. 严禁虚构故障原因、整改措施、测试结果或隐患治理状态。
-4. 俄语/英语原始记录先转为规范中文；使用“1. 2. 3.”连续编号，每条独立成段，不加Markdown星号或前置圆点，直接输出正文。`,
-    security: `你是具有天然气长输管道压气站生产运行、设备维护及QHSE管理经验的专业工程师，熟悉中乌管道合资公司（ATG）WKC3站运行情况。
-请根据我提供的原始工作记录，整理输出「三、社会安全四防措施以及风险防控主要工作简述」正文，严格遵守：
-1. 固定句式：
-外委配合：配合XXX单位开展XXX检查、维护或改造作业。
-站场自主：开展XXX设备例行检查及维护保养工作。
-应急测试：对站内配备的XXX设备进行例行检查和测试。
-2. 统一省略具体作业日期；统一删除“已完成”“未完成”等状态词；原始记录有测试结果或备件更换数量时保留。
-3. 使用“1. 2. 3.”连续编号，每条独立成段，不加Markdown星号或前置圆点，直接输出正文。`,
-  };
+  const STORAGE_KEY_PROMPTS = 'pww:slot2:prompts';
+  const STORAGE_KEY_PAT = 'pww:github:pat';
+  const GITHUB_API_URL =
+    'https://api.github.com/repos/datiancailty/production-weekly-workbench/contents/slots/qhse-monthly/prompts.js';
+  const GITHUB_COMMIT_MESSAGE = 'chore(qhse-monthly): sync prompt templates';
+
+  function getDefaultPrompts() {
+    if (globalThis.QhsePrompts && typeof globalThis.QhsePrompts.highrisk === 'string') {
+      return globalThis.QhsePrompts;
+    }
+    if (typeof require === 'function') {
+      return require('./prompts.js');
+    }
+    throw new Error('默认 Prompt 模板（prompts.js）未加载');
+  }
+
+  const PROMPTS = getDefaultPrompts();
+
+  function safeStorage(storage) {
+    if (storage) return storage;
+    try {
+      return globalThis.localStorage || null;
+    } catch {
+      return null;
+    }
+  }
+
+  function loadLocalPrompts(storage) {
+    const defaults = getDefaultPrompts();
+    const store = safeStorage(storage);
+    const customFlags = { highrisk: false, hazard: false, security: false };
+    const result = {
+      highrisk: defaults.highrisk,
+      hazard: defaults.hazard,
+      security: defaults.security,
+    };
+    const raw = store ? store.getItem(STORAGE_KEY_PROMPTS) : null;
+    if (raw) {
+      try {
+        const parsed = JSON.parse(raw);
+        for (const key of ['highrisk', 'hazard', 'security']) {
+          if (typeof parsed?.[key] === 'string' && parsed[key].trim()) {
+            result[key] = parsed[key];
+            customFlags[key] = parsed[key] !== defaults[key];
+          }
+        }
+      } catch {
+        // Ignore corrupted local cache and fall back to defaults.
+      }
+    }
+    return { prompts: result, customFlags };
+  }
+
+  function saveLocalPrompts(promptsObj, storage) {
+    const defaults = getDefaultPrompts();
+    const next = {
+      highrisk: String(promptsObj?.highrisk ?? defaults.highrisk),
+      hazard: String(promptsObj?.hazard ?? defaults.hazard),
+      security: String(promptsObj?.security ?? defaults.security),
+    };
+    for (const key of ['highrisk', 'hazard', 'security']) {
+      if (!next[key].trim()) throw new Error('Prompt 模板不能为空');
+    }
+    const store = safeStorage(storage);
+    if (store) store.setItem(STORAGE_KEY_PROMPTS, JSON.stringify(next));
+    return next;
+  }
+
+  function resetLocalPrompt(section, storage) {
+    const defaults = getDefaultPrompts();
+    const { prompts } = loadLocalPrompts(storage);
+    if (section && Object.hasOwn(defaults, section)) {
+      prompts[section] = defaults[section];
+      const allDefault = ['highrisk', 'hazard', 'security'].every((k) => prompts[k] === defaults[k]);
+      const store = safeStorage(storage);
+      if (store) {
+        if (allDefault) store.removeItem(STORAGE_KEY_PROMPTS);
+        else store.setItem(STORAGE_KEY_PROMPTS, JSON.stringify(prompts));
+      }
+      return prompts;
+    }
+    const store = safeStorage(storage);
+    if (store) store.removeItem(STORAGE_KEY_PROMPTS);
+    return { highrisk: defaults.highrisk, hazard: defaults.hazard, security: defaults.security };
+  }
+
+  function loadGithubPat(storage) {
+    const store = safeStorage(storage);
+    return (store && store.getItem(STORAGE_KEY_PAT)) || '';
+  }
+
+  function saveGithubPat(token, storage) {
+    const cleaned = String(token ?? '').trim();
+    if (!cleaned) throw new Error('Token 不能为空');
+    const store = safeStorage(storage);
+    if (store) store.setItem(STORAGE_KEY_PAT, cleaned);
+  }
+
+  function clearGithubPat(storage) {
+    const store = safeStorage(storage);
+    if (store) store.removeItem(STORAGE_KEY_PAT);
+  }
+
+  function serializePromptsModule(promptsObj) {
+    const defaults = getDefaultPrompts();
+    const payload = {
+      highrisk: String(promptsObj?.highrisk ?? defaults.highrisk),
+      hazard: String(promptsObj?.hazard ?? defaults.hazard),
+      security: String(promptsObj?.security ?? defaults.security),
+    };
+    return (
+      `(() => {\n` +
+      `  'use strict';\n\n` +
+      `  const PROMPTS = Object.freeze(${JSON.stringify(payload, null, 2)});\n\n` +
+      `  globalThis.QhsePrompts = PROMPTS;\n` +
+      `  if (typeof module !== 'undefined' && module.exports) module.exports = PROMPTS;\n` +
+      `})();\n`
+    );
+  }
+
+  function utf8ToBase64(str) {
+    const bytes = new TextEncoder().encode(String(str ?? ''));
+    let binary = '';
+    for (let i = 0; i < bytes.length; i += 1) {
+      binary += String.fromCharCode(bytes[i]);
+    }
+    return btoa(binary);
+  }
+
+  function base64ToUtf8(b64) {
+    const binary = atob(String(b64 ?? '').replace(/\s+/g, ''));
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i += 1) {
+      bytes[i] = binary.charCodeAt(i);
+    }
+    return new TextDecoder('utf-8').decode(bytes);
+  }
+
+  function parsePromptsModuleSource(source) {
+    const match = String(source ?? '').match(/Object\.freeze\s*\(\s*(\{[\s\S]*\})\s*\)\s*;/);
+    if (!match) throw new Error('远端 prompts.js 格式无法解析');
+    const parsed = JSON.parse(match[1]);
+    for (const key of ['highrisk', 'hazard', 'security']) {
+      if (typeof parsed?.[key] !== 'string' || !parsed[key].trim()) {
+        throw new Error(`远端 prompts.js 缺少有效模板字段：${key}`);
+      }
+    }
+    return {
+      highrisk: parsed.highrisk,
+      hazard: parsed.hazard,
+      security: parsed.security,
+    };
+  }
+
+  function formatGithubHttpError(status) {
+    if (status === 401) return 'Token 无效或已过期（401），请检查 GitHub PAT';
+    if (status === 403) return 'Token 权限不足或触发限流（403），请确认具备仓库 Contents 写权限';
+    if (status === 404) return '目标仓库或文件未找到（404），请检查路径与 Token 访问权限';
+    if (status === 409) return '远端文件存在版本冲突（409），请重试同步以获取最新内容';
+    return `同步失败（HTTP ${status}）`;
+  }
+
+  async function syncPromptsToGithub(promptsObj, options = {}) {
+    const defaults = getDefaultPrompts();
+    const payload = {
+      highrisk: String(promptsObj?.highrisk ?? defaults.highrisk),
+      hazard: String(promptsObj?.hazard ?? defaults.hazard),
+      security: String(promptsObj?.security ?? defaults.security),
+    };
+    for (const key of ['highrisk', 'hazard', 'security']) {
+      if (!payload[key].trim()) throw new Error('Prompt 模板不能为空');
+    }
+
+    const storage = safeStorage(options.storage);
+    const token = String(options.token !== undefined ? options.token : loadGithubPat(storage)).trim();
+    if (!token) throw new Error('请先在下方「GitHub 同步设置」中保存 Personal Access Token');
+
+    const fetchFn = options.fetchFn || globalThis.fetch;
+    if (typeof fetchFn !== 'function') throw new Error('当前环境不支持网络请求');
+
+    const headers = {
+      Accept: 'application/vnd.github+json',
+      Authorization: `Bearer ${token}`,
+      'X-GitHub-Api-Version': '2022-11-28',
+    };
+
+    let getRes;
+    try {
+      getRes = await fetchFn(`${GITHUB_API_URL}?ref=main`, {
+        method: 'GET',
+        headers,
+        redirect: 'manual',
+      });
+    } catch (err) {
+      if (err && /redirect/i.test(String(err.message || err.name))) {
+        throw new Error('请求被重定向并已拦截，同步已中止');
+      }
+      throw new Error('网络连接失败或已离线，无法访问 GitHub API');
+    }
+
+    if (getRes.type === 'opaqueredirect' || (getRes.status >= 300 && getRes.status < 400)) {
+      throw new Error('请求被重定向并已拦截，同步已中止');
+    }
+
+    if (!getRes.ok) {
+      throw new Error(formatGithubHttpError(getRes.status));
+    }
+
+    const meta = await getRes.json();
+    const sha = meta && meta.sha;
+    if (!sha) throw new Error('未能从 GitHub 获取目标文件 SHA');
+
+    const section = options.section;
+    let uploadPayload = payload;
+    if (section) {
+      if (!Object.hasOwn(payload, section)) throw new Error(`无效的模板分节：${section}`);
+      if (!meta.content) throw new Error('未能从 GitHub 获取远端 prompts.js 内容');
+      const remoteSource = base64ToUtf8(meta.content);
+      const remotePrompts = parsePromptsModuleSource(remoteSource);
+      uploadPayload = {
+        ...remotePrompts,
+        [section]: payload[section],
+      };
+    }
+
+    const moduleSource = serializePromptsModule(uploadPayload);
+    const content = utf8ToBase64(moduleSource);
+
+    let putRes;
+    try {
+      putRes = await fetchFn(GITHUB_API_URL, {
+        method: 'PUT',
+        headers: {
+          ...headers,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          message: GITHUB_COMMIT_MESSAGE,
+          content,
+          sha,
+          branch: 'main',
+        }),
+        redirect: 'manual',
+      });
+    } catch (err) {
+      if (err && /redirect/i.test(String(err.message || err.name))) {
+        throw new Error('请求被重定向并已拦截，同步已中止');
+      }
+      throw new Error('网络连接失败或已离线，无法提交到 GitHub API');
+    }
+
+    if (putRes.type === 'opaqueredirect' || (putRes.status >= 300 && putRes.status < 400)) {
+      throw new Error('请求被重定向并已拦截，同步已中止');
+    }
+
+    if (!putRes.ok) {
+      throw new Error(formatGithubHttpError(putRes.status));
+    }
+
+    saveLocalPrompts(payload, storage);
+    return {
+      ok: true,
+      message: '已同步至 GitHub main，约 1 分钟后全网生效',
+    };
+  }
 
   function getBukharaNow(now = new Date()) {
     const parts = new Intl.DateTimeFormat('en-CA', {
@@ -288,7 +528,7 @@ X月X日，处理XXX问题，XXX（整改措施）后XXX（测试/恢复结果�
     return [];
   }
 
-  function serializeDraft(state, rawNotes = {}) {
+  function serializeDraft(state, rawNotes = {}, aiOutputs = {}) {
     return JSON.stringify(
       {
         schema: 'qhse-monthly-draft-v1',
@@ -309,6 +549,11 @@ X月X日，处理XXX问题，XXX（整改措施）后XXX（测试/恢复结果�
             highrisk: String(rawNotes.highrisk || ''),
             hazard: String(rawNotes.hazard || ''),
             security: String(rawNotes.security || ''),
+          },
+          aiOutputs: {
+            highrisk: String(aiOutputs.highrisk || ''),
+            hazard: String(aiOutputs.hazard || ''),
+            security: String(aiOutputs.security || ''),
           },
         },
       },
@@ -344,6 +589,11 @@ X月X日，处理XXX问题，XXX（整改措施）后XXX（测试/恢复结果�
         hazard: String(d.rawNotes?.hazard || ''),
         security: String(d.rawNotes?.security || ''),
       },
+      aiOutputs: {
+        highrisk: String(d.aiOutputs?.highrisk || ''),
+        hazard: String(d.aiOutputs?.hazard || ''),
+        security: String(d.aiOutputs?.security || ''),
+      },
     };
   }
 
@@ -353,6 +603,22 @@ X月X日，处理XXX问题，XXX（整改措施）后XXX（测试/恢复结果�
     DEFAULT_FIRE,
     DEFAULT_POLICE,
     PROMPTS,
+    STORAGE_KEY_PROMPTS,
+    STORAGE_KEY_PAT,
+    GITHUB_API_URL,
+    GITHUB_COMMIT_MESSAGE,
+    getDefaultPrompts,
+    loadLocalPrompts,
+    saveLocalPrompts,
+    resetLocalPrompt,
+    loadGithubPat,
+    saveGithubPat,
+    clearGithubPat,
+    serializePromptsModule,
+    parsePromptsModuleSource,
+    utf8ToBase64,
+    base64ToUtf8,
+    syncPromptsToGithub,
     getBukharaNow,
     formatHighRiskLine,
     formatHazardLine,
@@ -638,11 +904,67 @@ X月X日，处理XXX问题，XXX（整改措施）后XXX（测试/恢复结果�
       if (showMsg) showToast(`已同步布哈拉当前年月：${now.year} 年 ${now.month} 月`);
     }
 
-    el('promptHighRisk').value = PROMPTS.highrisk;
-    el('promptHazard').value = PROMPTS.hazard;
-    el('promptSecurity').value = PROMPTS.security;
     el('fireText').value = state.fireText;
     el('policeText').value = state.policeText;
+
+    // AI Prompt 板块交互（01–03：本地编辑、GitHub 模板同步与二段式结果缓冲）
+    const aiMap = {
+      highrisk: {
+        raw: 'rawHighRisk',
+        prompt: 'promptHighRisk',
+        output: 'aiOutputHighRisk',
+        status: 'promptStatus-highrisk',
+      },
+      hazard: {
+        raw: 'rawHazard',
+        prompt: 'promptHazard',
+        output: 'aiOutputHazard',
+        status: 'promptStatus-hazard',
+      },
+      security: {
+        raw: 'rawSecurity',
+        prompt: 'promptSecurity',
+        output: 'aiOutputSecurity',
+        status: 'promptStatus-security',
+      },
+    };
+
+    function refreshPromptUi(sec) {
+      const { prompts, customFlags } = loadLocalPrompts();
+      el(aiMap[sec].prompt).value = prompts[sec];
+      const badge = el(aiMap[sec].status);
+      if (badge) {
+        badge.textContent = customFlags[sec] ? '本机已定制' : '默认模板';
+        badge.className = customFlags[sec] ? 'status ok' : 'status';
+      }
+    }
+
+    function refreshAllPromptsUi() {
+      for (const sec of ['highrisk', 'hazard', 'security']) {
+        refreshPromptUi(sec);
+      }
+    }
+
+    function refreshAllPatUi() {
+      const hasPat = Boolean(loadGithubPat());
+      const msg = hasPat
+        ? '本机已保存 GitHub Token（仅存于 localStorage，不会写入草稿）'
+        : '尚未保存 Token（同步目标：slots/qhse-monthly/prompts.js @ main）';
+      document.querySelectorAll('[data-pat-status]').forEach((node) => {
+        node.textContent = msg;
+      });
+    }
+
+    function buildScopedPromptsPayload(sec) {
+      const persisted = loadLocalPrompts().prompts;
+      return {
+        ...persisted,
+        [sec]: el(aiMap[sec].prompt).value,
+      };
+    }
+
+    refreshAllPromptsUi();
+    refreshAllPatUi();
 
     // 页面切换
     const pageNames = {
@@ -729,11 +1051,19 @@ X月X日，处理XXX问题，XXX（整改措施）后XXX（测试/恢复结果�
 
     // JSON 草稿下载与恢复
     el('draftBtn').addEventListener('click', () => {
-      const json = serializeDraft(state, {
-        highrisk: el('rawHighRisk').value,
-        hazard: el('rawHazard').value,
-        security: el('rawSecurity').value,
-      });
+      const json = serializeDraft(
+        state,
+        {
+          highrisk: el('rawHighRisk').value,
+          hazard: el('rawHazard').value,
+          security: el('rawSecurity').value,
+        },
+        {
+          highrisk: el('aiOutputHighRisk').value,
+          hazard: el('aiOutputHazard').value,
+          security: el('aiOutputSecurity').value,
+        }
+      );
       const blob = new Blob([json], { type: 'application/json;charset=utf-8' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
@@ -775,6 +1105,9 @@ X月X日，处理XXX问题，XXX（整改措施）后XXX（测试/恢复结果�
         el('rawHighRisk').value = restored.rawNotes.highrisk;
         el('rawHazard').value = restored.rawNotes.hazard;
         el('rawSecurity').value = restored.rawNotes.security;
+        el('aiOutputHighRisk').value = restored.aiOutputs.highrisk;
+        el('aiOutputHazard').value = restored.aiOutputs.hazard;
+        el('aiOutputSecurity').value = restored.aiOutputs.security;
 
         renderHighRiskList();
         renderHazardList();
@@ -785,32 +1118,10 @@ X月X日，处理XXX问题，XXX（整改措施）后XXX（测试/恢复结果�
       }
     });
 
-    // AI Prompt 板块交互（01–03，参照周报第 9 节，不自动上传）
-    const aiMap = {
-      highrisk: {
-        raw: 'rawHighRisk',
-        prompt: 'promptHighRisk',
-        manualBox: 'manualPasteHighRisk',
-        manualText: 'manualPasteTextHighRisk',
-      },
-      hazard: {
-        raw: 'rawHazard',
-        prompt: 'promptHazard',
-        manualBox: 'manualPasteHazard',
-        manualText: 'manualPasteTextHazard',
-      },
-      security: {
-        raw: 'rawSecurity',
-        prompt: 'promptSecurity',
-        manualBox: 'manualPasteSecurity',
-        manualText: 'manualPasteTextSecurity',
-      },
-    };
-
     function applyParsedAi(sec, text) {
       const items = parseAiOutput(sec, text);
       if (!items.length) {
-        showToast('未识别到有效条目，请确认粘贴的文本包含整理后的正文');
+        showToast('未识别到有效条目，请确认结果框中包含整理后的正文');
         return false;
       }
       if (sec === 'highrisk') {
@@ -823,9 +1134,97 @@ X月X日，处理XXX问题，XXX（整改措施）后XXX（测试/恢复结果�
         state.security = items;
         renderSecurityList();
       }
-      showToast(`已解析并拆条填入 ${items.length} 条，请人工复核`);
+      showToast(`已确认应用并拆条填入 ${items.length} 条，请人工复核`);
       return true;
     }
+
+    document.querySelectorAll('[data-prompt-unlock]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const sec = btn.dataset.promptUnlock;
+        const ta = el(aiMap[sec].prompt);
+        ta.readOnly = !ta.readOnly;
+        btn.textContent = ta.readOnly ? '✎ 解锁编辑' : '✓ 锁定编辑';
+        if (!ta.readOnly) ta.focus();
+      });
+    });
+
+    document.querySelectorAll('[data-prompt-save]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const sec = btn.dataset.promptSave;
+        try {
+          saveLocalPrompts(buildScopedPromptsPayload(sec));
+          const ta = el(aiMap[sec].prompt);
+          ta.readOnly = true;
+          const unlockBtn = document.querySelector(`[data-prompt-unlock="${sec}"]`);
+          if (unlockBtn) unlockBtn.textContent = '✎ 解锁编辑';
+          refreshPromptUi(sec);
+          showToast('Prompt 模板已保存到本机');
+        } catch (err) {
+          showToast(err.message);
+        }
+      });
+    });
+
+    document.querySelectorAll('[data-prompt-reset]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const sec = btn.dataset.promptReset;
+        resetLocalPrompt(sec);
+        const ta = el(aiMap[sec].prompt);
+        ta.readOnly = true;
+        const unlockBtn = document.querySelector(`[data-prompt-unlock="${sec}"]`);
+        if (unlockBtn) unlockBtn.textContent = '✎ 解锁编辑';
+        refreshPromptUi(sec);
+        showToast('已恢复该节默认 Prompt 模板');
+      });
+    });
+
+    document.querySelectorAll('[data-prompt-sync]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const sec = btn.dataset.promptSync;
+        btn.disabled = true;
+        try {
+          const res = await syncPromptsToGithub(buildScopedPromptsPayload(sec), { section: sec });
+          const ta = el(aiMap[sec].prompt);
+          ta.readOnly = true;
+          const unlockBtn = document.querySelector(`[data-prompt-unlock="${sec}"]`);
+          if (unlockBtn) unlockBtn.textContent = '✎ 解锁编辑';
+          refreshPromptUi(sec);
+          showToast(res.message);
+        } catch (err) {
+          showToast(err.message);
+        } finally {
+          btn.disabled = false;
+        }
+      });
+    });
+
+    document.querySelectorAll('[data-pat-save]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const sec = btn.dataset.patSave;
+        const inp = document.querySelector(`[data-pat-input="${sec}"]`);
+        try {
+          saveGithubPat(inp ? inp.value : '');
+          document.querySelectorAll('[data-pat-input]').forEach((elInput) => {
+            elInput.value = '';
+          });
+          refreshAllPatUi();
+          showToast('GitHub Token 已保存到本机浏览器');
+        } catch (err) {
+          showToast(err.message);
+        }
+      });
+    });
+
+    document.querySelectorAll('[data-pat-clear]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        clearGithubPat();
+        document.querySelectorAll('[data-pat-input]').forEach((elInput) => {
+          elInput.value = '';
+        });
+        refreshAllPatUi();
+        showToast('已清除本机 GitHub Token');
+      });
+    });
 
     document.querySelectorAll('[data-copy-prompt]').forEach((btn) => {
       btn.addEventListener('click', async () => {
@@ -842,7 +1241,8 @@ X月X日，处理XXX问题，XXX（整改措施）后XXX（测试/恢复结果�
         ) {
           return;
         }
-        const payload = `${PROMPTS[sec]}\n\n以下是待筛选整理的原始记录：\n${raw}`;
+        const activePrompt = el(aiMap[sec].prompt).value.trim() || PROMPTS[sec];
+        const payload = `${activePrompt}\n\n以下是待筛选整理的原始记录：\n${raw}`;
         let copied = copyTextFallback(payload);
         if (!copied && navigator.clipboard && navigator.clipboard.writeText) {
           try {
@@ -856,12 +1256,7 @@ X月X日，处理XXX问题，XXX（整改措施）后XXX（测试/恢复结果�
           window.open('https://chatgpt.com/', '_blank', 'noopener,noreferrer');
           showToast('Prompt＋原始记录已复制，请在免费网页版直接粘贴发送');
         } else {
-          const promptTa = el(aiMap[sec].prompt);
-          promptTa.value = payload;
-          promptTa.closest('details').open = true;
-          promptTa.focus();
-          promptTa.select();
-          showToast('自动复制被浏览器拦截，完整内容已选中，请按 ⌘C / Ctrl+C');
+          showToast('自动复制被浏览器拦截，请检查剪贴板权限或手动复制 Prompt 与原始记录');
         }
       });
     });
@@ -869,43 +1264,41 @@ X月X日，处理XXX问题，XXX（整改措施）后XXX（测试/恢复结果�
     document.querySelectorAll('[data-paste-ai]').forEach((btn) => {
       btn.addEventListener('click', async () => {
         const sec = btn.dataset.pasteAi;
+        const outputTa = el(aiMap[sec].output);
         try {
           if (!navigator.clipboard || !navigator.clipboard.readText) {
             throw new Error('浏览器未开放剪贴板读取');
           }
           const text = await navigator.clipboard.readText();
           if (!text.trim()) throw new Error('剪贴板没有文字');
-          applyParsedAi(sec, text);
+          outputTa.value = text.trim();
+          outputTa.focus();
+          showToast('已粘贴到整理结果框，核对微调后点「确认应用」即可拆条');
         } catch {
-          const box = el(aiMap[sec].manualBox);
-          box.hidden = false;
-          el(aiMap[sec].manualText).focus();
-          showToast('无法直接读取剪贴板，请在下方输入框粘贴后点击解析');
+          outputTa.focus();
+          showToast('无法直接读取剪贴板，请在下方「整理后输出正文」框中按 ⌘V / Ctrl+V 粘贴');
         }
       });
     });
 
-    document.querySelectorAll('[data-apply-manual]').forEach((btn) => {
+    document.querySelectorAll('[data-apply-ai]').forEach((btn) => {
       btn.addEventListener('click', () => {
-        const sec = btn.dataset.applyManual;
-        const ta = el(aiMap[sec].manualText);
-        if (applyParsedAi(sec, ta.value)) {
-          ta.value = '';
-          el(aiMap[sec].manualBox).hidden = true;
+        const sec = btn.dataset.applyAi;
+        const ta = el(aiMap[sec].output);
+        if (!ta.value.trim()) {
+          showToast('请先在「整理后输出正文」框中粘贴或输入整理结果');
+          return;
         }
-      });
-    });
-
-    document.querySelectorAll('[data-close-manual]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        el(aiMap[btn.dataset.closeManual].manualBox).hidden = true;
+        applyParsedAi(sec, ta.value);
       });
     });
 
     document.querySelectorAll('[data-clear-raw]').forEach((btn) => {
       btn.addEventListener('click', () => {
-        el(aiMap[btn.dataset.clearRaw].raw).value = '';
-        showToast('已清空原始记录');
+        const sec = btn.dataset.clearRaw;
+        el(aiMap[sec].raw).value = '';
+        el(aiMap[sec].output).value = '';
+        showToast('已清空原始记录与结果框');
       });
     });
 
@@ -1109,9 +1502,20 @@ X月X日，处理XXX问题，XXX（整改措施）后XXX（测试/恢复结果�
 
     // 新建下一月报告
     el('newMonthBtn').addEventListener('click', () => {
+      const hasContent =
+        state.highRisk.length > 0 ||
+        state.hazards.length > 0 ||
+        state.security.length > 0 ||
+        Boolean(state.fireDrill.trim()) ||
+        Boolean(el('rawHighRisk').value.trim()) ||
+        Boolean(el('rawHazard').value.trim()) ||
+        Boolean(el('rawSecurity').value.trim()) ||
+        Boolean(el('aiOutputHighRisk').value.trim()) ||
+        Boolean(el('aiOutputHazard').value.trim()) ||
+        Boolean(el('aiOutputSecurity').value.trim());
       if (
-        (state.highRisk.length || state.hazards.length || state.security.length || state.fireDrill.trim()) &&
-        !window.confirm('新建下一月报告将清空本月填写的 01–03 条目和消防演练补充（保留站场名与第 4 节默认正文），请先下载草稿。是否继续？')
+        hasContent &&
+        !window.confirm('新建下一月报告将清空本月填写的 01–03 条目、原始记录、待确认结果与消防演练补充（保留站场名与第 4 节默认正文），请先下载草稿。是否继续？')
       ) {
         return;
       }
@@ -1128,16 +1532,31 @@ X月X日，处理XXX问题，XXX（整改措施）后XXX（测试/恢复结果�
       state.hazardOverride = { found: '', handled: '', remain: '' };
       state.security = [];
       state.fireDrill = '';
+      lastImportRef = null;
+      el('importRefPanel').hidden = true;
+      el('importRefBody').innerHTML = '';
+      el('importSource').textContent = '尚未选择上月 QHSE 月报';
       el('reportYear').value = state.year;
       el('reportMonth').value = state.month;
       el('fireDrill').value = '';
       el('rawHighRisk').value = '';
       el('rawHazard').value = '';
       el('rawSecurity').value = '';
+      el('aiOutputHighRisk').value = '';
+      el('aiOutputHazard').value = '';
+      el('aiOutputSecurity').value = '';
       renderHighRiskList();
       renderHazardList();
       renderSecurityList();
       showToast(`已切换至 ${y} 年 ${m} 月`);
+    });
+
+    window.addEventListener('storage', (e) => {
+      if (!e.key || e.key === STORAGE_KEY_PAT) refreshAllPatUi();
+    });
+    window.addEventListener('focus', refreshAllPatUi);
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) refreshAllPatUi();
     });
 
     syncClockToForm(false);

@@ -11,11 +11,8 @@
       active: true,
     },
     'wkc3-chronicle': {
-      no: '槽位 03 / 04',
       title: 'WKC3 大事记',
-      active: false,
-      path: 'slots/wkc3-chronicle/',
-      desc: '用于站场关键生产事件、检维修节点与里程碑记录归档，待后续阶段独立接入。',
+      active: true,
     },
     'slot-4': {
       no: '槽位 04 / 04',

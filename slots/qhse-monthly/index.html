@@ -3,10 +3,10 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="referrer" content="no-referrer" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'none'; object-src 'none'; form-action 'none'; base-uri 'none'; worker-src 'none'" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src https://api.github.com; object-src 'none'; form-action 'none'; base-uri 'none'; worker-src 'none'" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>QHSE 月报 · 运营工作台</title>
-  <link rel="stylesheet" href="styles.css?v=0.2.0" />
+  <link rel="stylesheet" href="styles.css?v=0.3.0" />
 </head>
 <body>
   <div class="prototype-badge">QHSE 月报 · 纯本地处理</div>
@@ -141,7 +141,7 @@
 
           <article class="card ai-card">
             <div class="card-head compact">
-              <div><h3>AI 辅助整理（第 1 节：高风险作业）</h3><p>参考周报助手工作流：一键复制完整 Prompt＋原始记录去免费网页版整理，再粘贴结果自动拆条</p></div>
+              <div><h3>AI 辅助整理（第 1 节：高风险作业）</h3><p>一键复制完整 Prompt＋原始记录去免费网页版整理，粘贴到下方结果框核对微调后点「确认应用」拆条</p></div>
               <div class="quick-actions">
                 <button type="button" class="btn small" data-copy-prompt="highrisk">复制完整内容并打开免费网页版</button>
                 <button type="button" class="skip-btn neutral" data-paste-ai="highrisk">粘贴网页版结果</button>
@@ -150,16 +150,31 @@
             </div>
             <div class="ai-privacy"><b>使用方式：</b>按钮会一次复制「下方完整 Prompt ＋ 你的原始记录」，无需手动拼接；请先确认原始记录允许外发。</div>
             <details class="prompt-panel">
-              <summary>查看本节实际使用的完整 Prompt</summary>
+              <summary>查看与管理本节完整 Prompt</summary>
+              <div class="prompt-toolbar">
+                <div class="quick-actions">
+                  <button type="button" class="btn small" data-prompt-unlock="highrisk">✎ 解锁编辑</button>
+                  <button type="button" class="btn small" data-prompt-save="highrisk">✓ 保存到本机</button>
+                  <button type="button" class="btn small" data-prompt-sync="highrisk">☁ 同步到 GitHub</button>
+                  <button type="button" class="skip-btn neutral" data-prompt-reset="highrisk">恢复默认</button>
+                </div>
+                <span id="promptStatus-highrisk" class="status">默认模板</span>
+              </div>
               <label>固定整理要求<textarea id="promptHighRisk" class="prompt-text" readonly></textarea></label>
+              <details class="github-sync-panel">
+                <summary>GitHub 同步设置（仅同步模板文件，不传业务数据）</summary>
+                <div class="github-sync-row">
+                  <input type="password" data-pat-input="highrisk" autocomplete="off" placeholder="输入 GitHub Personal Access Token（仅存本机 localStorage）" />
+                  <button type="button" class="btn small" data-pat-save="highrisk">保存 Token</button>
+                  <button type="button" class="skip-btn" data-pat-clear="highrisk">清除 Token</button>
+                </div>
+                <p class="github-sync-hint" data-pat-status>尚未保存 Token（同步目标：slots/qhse-monthly/prompts.js @ main）</p>
+              </details>
             </details>
             <label>原始杂乱记录（此框不会直接进入 Word）<textarea id="rawHighRisk" placeholder="把微信群、台账或俄/英语高风险作业记录粘贴到这里..."></textarea></label>
-            <div class="ai-manual-paste" id="manualPasteHighRisk" hidden>
-              <label>剪贴板受限时，请在此粘贴网页版整理结果并点击解析<textarea id="manualPasteTextHighRisk" rows="3" placeholder="粘贴 1. / 2. 编号文本..."></textarea></label>
-              <div class="quick-actions">
-                <button type="button" class="btn primary small" data-apply-manual="highrisk">解析并填入列表</button>
-                <button type="button" class="skip-btn neutral" data-close-manual="highrisk">收起</button>
-              </div>
+            <label>整理后输出正文（粘贴网页版结果后可先微调，确认后点下方「确认应用」）<textarea id="aiOutputHighRisk" rows="4" placeholder="粘贴 1. / 2. 编号整理结果，核对无误后点击「确认应用到明细列表与预览」..."></textarea></label>
+            <div class="quick-actions end">
+              <button type="button" class="btn primary small" data-apply-ai="highrisk">✓ 确认应用到明细列表与预览</button>
             </div>
           </article>
 
@@ -205,7 +220,7 @@
 
           <article class="card ai-card">
             <div class="card-head compact">
-              <div><h3>AI 辅助整理（第 2 节：隐患治理）</h3><p>完整保留隐患治理编写标准 Prompt，支持一键复制与结果粘贴拆条</p></div>
+              <div><h3>AI 辅助整理（第 2 节：隐患治理）</h3><p>完整保留隐患治理编写标准 Prompt，粘贴到下方结果框核对微调后点「确认应用」拆条</p></div>
               <div class="quick-actions">
                 <button type="button" class="btn small" data-copy-prompt="hazard">复制完整内容并打开免费网页版</button>
                 <button type="button" class="skip-btn neutral" data-paste-ai="hazard">粘贴网页版结果</button>
@@ -214,16 +229,31 @@
             </div>
             <div class="ai-privacy"><b>使用方式：</b>按钮会一次复制「下方完整 Prompt ＋ 你的原始记录」，无需手动拼接；请先确认原始记录允许外发。</div>
             <details class="prompt-panel">
-              <summary>查看本节实际使用的完整 Prompt</summary>
+              <summary>查看与管理本节完整 Prompt</summary>
+              <div class="prompt-toolbar">
+                <div class="quick-actions">
+                  <button type="button" class="btn small" data-prompt-unlock="hazard">✎ 解锁编辑</button>
+                  <button type="button" class="btn small" data-prompt-save="hazard">✓ 保存到本机</button>
+                  <button type="button" class="btn small" data-prompt-sync="hazard">☁ 同步到 GitHub</button>
+                  <button type="button" class="skip-btn neutral" data-prompt-reset="hazard">恢复默认</button>
+                </div>
+                <span id="promptStatus-hazard" class="status">默认模板</span>
+              </div>
               <label>固定整理要求<textarea id="promptHazard" class="prompt-text" readonly></textarea></label>
+              <details class="github-sync-panel">
+                <summary>GitHub 同步设置（仅同步模板文件，不传业务数据）</summary>
+                <div class="github-sync-row">
+                  <input type="password" data-pat-input="hazard" autocomplete="off" placeholder="输入 GitHub Personal Access Token（仅存本机 localStorage）" />
+                  <button type="button" class="btn small" data-pat-save="hazard">保存 Token</button>
+                  <button type="button" class="skip-btn" data-pat-clear="hazard">清除 Token</button>
+                </div>
+                <p class="github-sync-hint" data-pat-status>尚未保存 Token（同步目标：slots/qhse-monthly/prompts.js @ main）</p>
+              </details>
             </details>
             <label>原始杂乱记录（此框不会直接进入 Word）<textarea id="rawHazard" placeholder="把隐患台账、维修记录粘贴到这里..."></textarea></label>
-            <div class="ai-manual-paste" id="manualPasteHazard" hidden>
-              <label>剪贴板受限时，请在此粘贴网页版整理结果并点击解析<textarea id="manualPasteTextHazard" rows="3" placeholder="粘贴 1. / 2. 编号文本..."></textarea></label>
-              <div class="quick-actions">
-                <button type="button" class="btn primary small" data-apply-manual="hazard">解析并填入列表</button>
-                <button type="button" class="skip-btn neutral" data-close-manual="hazard">收起</button>
-              </div>
+            <label>整理后输出正文（粘贴网页版结果后可先微调，确认后点下方「确认应用」）<textarea id="aiOutputHazard" rows="4" placeholder="粘贴 1. / 2. 编号整理结果，核对无误后点击「确认应用到明细列表与预览」..."></textarea></label>
+            <div class="quick-actions end">
+              <button type="button" class="btn primary small" data-apply-ai="hazard">✓ 确认应用到明细列表与预览</button>
             </div>
           </article>
 
@@ -262,16 +292,31 @@
               </div>
             </div>
             <details class="prompt-panel">
-              <summary>查看本节实际使用的完整 Prompt</summary>
+              <summary>查看与管理本节完整 Prompt</summary>
+              <div class="prompt-toolbar">
+                <div class="quick-actions">
+                  <button type="button" class="btn small" data-prompt-unlock="security">✎ 解锁编辑</button>
+                  <button type="button" class="btn small" data-prompt-save="security">✓ 保存到本机</button>
+                  <button type="button" class="btn small" data-prompt-sync="security">☁ 同步到 GitHub</button>
+                  <button type="button" class="skip-btn neutral" data-prompt-reset="security">恢复默认</button>
+                </div>
+                <span id="promptStatus-security" class="status">默认模板</span>
+              </div>
               <label>固定整理要求<textarea id="promptSecurity" class="prompt-text" readonly></textarea></label>
+              <details class="github-sync-panel">
+                <summary>GitHub 同步设置（仅同步模板文件，不传业务数据）</summary>
+                <div class="github-sync-row">
+                  <input type="password" data-pat-input="security" autocomplete="off" placeholder="输入 GitHub Personal Access Token（仅存本机 localStorage）" />
+                  <button type="button" class="btn small" data-pat-save="security">保存 Token</button>
+                  <button type="button" class="skip-btn" data-pat-clear="security">清除 Token</button>
+                </div>
+                <p class="github-sync-hint" data-pat-status>尚未保存 Token（同步目标：slots/qhse-monthly/prompts.js @ main）</p>
+              </details>
             </details>
             <label>原始杂乱记录（此框不会直接进入 Word）<textarea id="rawSecurity" placeholder="把四防、外委配合、安保与防疫记录粘贴到这里..."></textarea></label>
-            <div class="ai-manual-paste" id="manualPasteSecurity" hidden>
-              <label>剪贴板受限时，请在此粘贴网页版整理结果并点击解析<textarea id="manualPasteTextSecurity" rows="3" placeholder="粘贴 1. / 2. 编号文本..."></textarea></label>
-              <div class="quick-actions">
-                <button type="button" class="btn primary small" data-apply-manual="security">解析并填入列表</button>
-                <button type="button" class="skip-btn neutral" data-close-manual="security">收起</button>
-              </div>
+            <label>整理后输出正文（粘贴网页版结果后可先微调，确认后点下方「确认应用」）<textarea id="aiOutputSecurity" rows="4" placeholder="粘贴 1. / 2. 编号整理结果，核对无误后点击「确认应用到明细列表与预览」..."></textarea></label>
+            <div class="quick-actions end">
+              <button type="button" class="btn primary small" data-apply-ai="security">✓ 确认应用到明细列表与预览</button>
             </div>
           </article>
 
@@ -371,8 +416,9 @@
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
   <script src="vendor/jszip.min.js"></script>
-  <script src="legacy.js?v=0.2.0"></script>
-  <script src="word.js?v=0.2.0"></script>
-  <script src="app.js?v=0.2.0"></script>
+  <script src="legacy.js?v=0.3.0"></script>
+  <script src="prompts.js?v=0.3.0"></script>
+  <script src="word.js?v=0.3.0"></script>
+  <script src="app.js?v=0.3.0"></script>
 </body>
 </html>

@@ -1,0 +1,242 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="referrer" content="no-referrer" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src https://api.github.com; object-src 'none'; form-action 'none'; base-uri 'none'; worker-src 'none'" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>WKC3 大事记 · 运营工作台</title>
+  <link rel="stylesheet" href="styles.css?v=0.3.0" />
+</head>
+<body>
+  <div class="prototype-badge">WKC3 大事记 · 纯本地处理</div>
+
+  <div class="app-shell">
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-mark">W3</div>
+        <div><strong>WKC3 大事记</strong><span>槽位 03 · 站场</span></div>
+      </div>
+      <button type="button" class="new-report" id="newMonthBtn">＋ 新建下一月大事记</button>
+      <nav id="nav">
+        <p>大事记编写</p>
+        <button type="button" class="nav-item active" data-page="basic"><span>00</span>基本信息<i id="badge-basic">已填写</i></button>
+        <button type="button" class="nav-item" data-page="entries"><span>01</span>大事记条目<i id="badge-entries">0 条</i></button>
+        <button type="button" class="nav-item" data-page="preview"><span>02</span>成稿预览导出<i id="badge-preview">实时同步</i></button>
+      </nav>
+      <div class="sidebar-footer">
+        <div><span>本月条目</span><strong id="sidebarCount">0 条</strong></div>
+        <div class="progress"><b id="progressBar" style="width:30%"></b></div>
+        <small>所有业务内容仅在浏览器本地处理，关闭前请下载草稿备份</small>
+      </div>
+    </aside>
+
+    <main>
+      <header class="topbar">
+        <div>
+          <div class="crumb">WKC3 大事记 / <span id="crumb">基本信息</span></div>
+          <h1 id="topbarTitle">WKC3 站大事记</h1>
+        </div>
+        <div class="top-actions">
+          <button type="button" class="btn" id="draftBtn">下载草稿</button>
+          <button type="button" class="btn" id="jumpPreviewBtn">预览 Word 成稿</button>
+          <button type="button" class="btn primary" id="exportBtn">生成高保真 Word</button>
+        </div>
+      </header>
+
+      <div class="content">
+        <!-- 00 基本信息 -->
+        <section class="page active" id="page-basic">
+          <div class="hero-card">
+            <div>
+              <span class="eyebrow">当前编辑 · 槽位 03</span>
+              <h2 id="heroTitle">WKC3 站大事记</h2>
+              <p id="heroFilename">导出文件名：08065 WKC3站大事记.docx</p>
+            </div>
+            <div class="period-card">
+              <span>归档月份</span>
+              <strong id="heroPeriod" class="num">—</strong>
+              <small>按自然月归档</small>
+            </div>
+          </div>
+
+          <article class="card">
+            <div class="card-head">
+              <div><h3>报告期次与标准前缀</h3><p>自动读取布哈拉时区（Asia/Tashkent）当前年月，年份可自由手填，月份支持手动修改或重新读取</p></div>
+              <span class="status ok">自动读取时钟</span>
+            </div>
+            <div class="form-grid two">
+              <label>
+                年份（自动读取，可手填任意年份）
+                <input id="reportYear" type="number" step="1" />
+              </label>
+              <label>
+                月份
+                <select id="reportMonth">
+                  <option value="1">1 月</option><option value="2">2 月</option><option value="3">3 月</option>
+                  <option value="4">4 月</option><option value="5">5 月</option><option value="6">6 月</option>
+                  <option value="7">7 月</option><option value="8">8 月</option><option value="9">9 月</option>
+                  <option value="10">10 月</option><option value="11">11 月</option><option value="12">12 月</option>
+                </select>
+              </label>
+              <label>
+                站场简称（用于标题与文件名）
+                <input id="stationName" value="WKC3" maxlength="32" />
+              </label>
+              <label>
+                文件编号前缀
+                <input id="filePrefix" value="08065" maxlength="20" />
+              </label>
+              <label>
+                每条固定单位主语
+                <input id="orgSubject" value="中乌管道合资公司（ATG）WKC3站" maxlength="80" />
+              </label>
+              <label>
+                导出 Word 文件名（自动生成）
+                <input id="exportFilename" class="calc-input" readonly />
+              </label>
+            </div>
+            <div class="clock-bar">
+              <div>当前读取时钟（布哈拉 GMT+5）：<strong id="clockDisplay">—</strong></div>
+              <button type="button" class="skip-btn neutral" id="refreshClockBtn">重新读取当前年月</button>
+            </div>
+          </article>
+
+          <div class="import-stack">
+            <article class="import-card">
+              <div class="import-icon ok">✓</div>
+              <div><h3>网页版与数据隐私</h3><p>纯静态浏览器本地处理，不包含真实业务记录；业务文档与草稿绝不上传服务器。</p></div>
+              <span class="status ok">纯本地</span>
+            </article>
+            <article class="import-card">
+              <div class="import-icon">↥</div>
+              <div>
+                <h3>导入往期大事记（支持 .docx 和 .doc）</h3>
+                <p>使用本槽位独立本地解析内核，导入本机历史大事记用于参考或续编。</p>
+                <small id="importSource" class="import-status" role="status">尚未选择往期大事记</small>
+              </div>
+              <label class="btn small file-button">选择往期 Word<input id="previousChronicleInput" type="file" accept=".docx,.doc" /></label>
+            </article>
+            <article class="import-card">
+              <div class="import-icon">W</div>
+              <div><h3>恢复本地 JSON 草稿</h3><p>打开之前由大事记模块下载的草稿文件，快速续写。</p></div>
+              <label class="btn small file-button">打开 JSON 草稿<input id="draftFileInput" type="file" accept=".json" /></label>
+            </article>
+          </div>
+
+          <div class="next-bar">
+            <span><strong>下一步：</strong>编写或通过 AI 整理本月大事记条目</span>
+            <button type="button" class="btn primary" data-go="entries">进入条目编写 →</button>
+          </div>
+        </section>
+
+        <!-- 01 大事记条目与 AI 整理 -->
+        <section class="page" id="page-entries">
+          <div class="section-intro">
+            <div>
+              <span class="eyebrow">第 1 步 · 核心编写</span>
+              <h2>本月大事记条目</h2>
+              <p>统一使用「1、2、3、」中文顿号编号，同月连续日期写为「X月X日-X日」，默认按开始日期排序。</p>
+            </div>
+            <span class="rule-chip">连续日期用「-」连接</span>
+          </div>
+
+          <article class="card ai-card">
+            <div class="card-head compact">
+              <div><h3>AI 辅助整理（WKC3 站月度大事记编写规范）</h3><p>第 1 步复制去免费网页版整理 → 第 2 步粘贴到下方结果框核对微调 → 第 3 步点「确认应用」拆条并同步预览</p></div>
+              <div class="quick-actions">
+                <button type="button" class="btn small" id="copyPromptBtn">1. 复制完整 Prompt + 原始记录</button>
+                <button type="button" class="skip-btn neutral" id="pasteAiBtn">2. 粘贴整理结果</button>
+                <button type="button" class="skip-btn" id="clearRawBtn">清空</button>
+              </div>
+            </div>
+            <div class="ai-privacy"><b>说明：</b>点击上方按钮一次复制完整 Prompt＋原始记录，去外部网页版整理后贴回下方结果框微调确认即可；常规操作零自动外网请求。</div>
+            <details class="prompt-panel">
+              <summary>查看与管理本模块完整 Prompt</summary>
+              <div class="prompt-toolbar">
+                <div class="quick-actions">
+                  <button type="button" class="btn small" id="togglePromptEditBtn">✎ 解锁编辑</button>
+                  <button type="button" class="btn small" id="savePromptLocalBtn">✓ 保存到本机</button>
+                  <button type="button" class="btn small" id="syncPromptGithubBtn">☁ 同步到 GitHub</button>
+                  <button type="button" class="skip-btn neutral" id="resetPromptDefaultBtn">恢复默认</button>
+                </div>
+                <span id="promptStatusBadge" class="status">默认模板</span>
+              </div>
+              <label>固定编写规范<textarea id="promptChronicle" class="prompt-text" readonly></textarea></label>
+              <details class="github-sync-panel">
+                <summary>GitHub 同步设置（仅同步模板文件，不传业务数据）</summary>
+                <div class="github-sync-row">
+                  <input type="password" id="githubPatInput" autocomplete="off" placeholder="输入 GitHub Personal Access Token（仅存本机 localStorage）" />
+                  <button type="button" class="btn small" id="saveGithubPatBtn">保存 Token</button>
+                  <button type="button" class="skip-btn" id="clearGithubPatBtn">清除 Token</button>
+                </div>
+                <p id="githubPatStatus" class="github-sync-hint">尚未保存 Token（同步目标：slots/wkc3-chronicle/prompts.js @ main）</p>
+              </details>
+            </details>
+            <label>本月原始工作记录（此框不会直接进入 Word）<textarea id="rawChronicle" placeholder="把本月重点检维修、设备维护保养、故障处理与专项工作原始记录粘贴到这里..."></textarea></label>
+            <label>整理后输出正文（把整理结果粘贴到这里，可手动微调，确认后点击下方「确认应用」）<textarea id="aiOutputChronicle" rows="5" placeholder="例如：
+1、11月1日-4日，中乌管道合资公司（ATG）WKC3站完成某设备例行运行测试。
+2、11月14日-17日，中乌管道合资公司（ATG）WKC3站开展某系统例行维护保养作业。"></textarea></label>
+            <div class="quick-actions end">
+              <button type="button" class="btn primary small" id="applyAiBtn">✓ 确认应用到明细列表与预览</button>
+            </div>
+          </article>
+
+          <article class="card">
+            <div class="card-head">
+              <div><h3>大事记明细列表</h3><p>自动补全主语与句末句号，支持一键按开始日期排序或手动微调顺序</p></div>
+              <div class="quick-actions">
+                <button type="button" class="btn small" id="sortByDateBtn">⇅ 按开始日期排序</button>
+                <button type="button" class="btn primary small" id="addEntryBtn">＋ 新增一条大事记</button>
+              </div>
+            </div>
+            <div id="entryList" class="entry-list"></div>
+          </article>
+
+          <div class="next-bar">
+            <span><strong>下一步：</strong>查看 A4 高保真 Word 成稿并导出</span>
+            <button type="button" class="btn primary" data-go="preview">查看成稿预览 →</button>
+          </div>
+        </section>
+
+        <!-- 02 成稿预览与导出 -->
+        <section class="page" id="page-preview">
+          <div class="section-intro">
+            <div>
+              <span class="eyebrow">第 2 步 · 成稿核对与导出</span>
+              <h2>Word 成稿高保真预览</h2>
+              <p>居中加粗等线主标题、等线顶格左对齐编号段落、约 2.15 倍行距与段后空行，预览即导出。</p>
+            </div>
+            <span class="rule-chip">顶格左对齐 · 段后空行</span>
+          </div>
+
+          <article class="card" id="wordPreviewCard">
+            <div class="card-head">
+              <div>
+                <h3>A4 成稿预览（与导出 `.docx` 一字不差）</h3>
+                <p id="previewFileHint">目标文件：08065 WKC3站大事记.docx</p>
+              </div>
+              <div class="quick-actions">
+                <button type="button" class="btn small" id="copyPlainTextBtn">复制全篇纯文本（无圆点）</button>
+                <button type="button" class="btn primary small" id="exportBtn2">生成高保真 Word</button>
+              </div>
+            </div>
+
+            <div class="word-preview-shell">
+              <div class="word-paper" id="wordPaper"></div>
+            </div>
+          </article>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="vendor/jszip.min.js"></script>
+  <script src="legacy.js?v=0.3.0"></script>
+  <script src="prompts.js?v=0.3.0"></script>
+  <script src="word.js?v=0.3.0"></script>
+  <script src="app.js?v=0.3.0"></script>
+</body>
+</html>
