@@ -77,7 +77,7 @@ X月X日，处理XXX问题，XXX（整改措施）后XXX（测试/恢复结果�
 
   function stripLineMarkdown(line) {
     let s = stripPrefixes(line);
-    const numMatch = s.match(/^(\d+[.、．]\s*)(.*)$/);
+    const numMatch = s.match(/^(\d+[.、．\)\）]\s*)(.*)$/);
     if (numMatch) {
       s = numMatch[1] + stripPrefixes(numMatch[2]);
     }
@@ -87,7 +87,6 @@ X月X日，处理XXX问题，XXX（整改措施）后XXX（测试/恢复结果�
       .replace(/__([^_\n]+)__/g, '$1')
       .replace(/~~([^~\n]+)~~/g, '$1')
       .replace(/`([^`\n]+)`/g, '$1')
-      .replace(/\*([^\s*\n](?:[^*\n]*[^\s*\n])?)\*/g, '$1')
       .replace(/(^|[^\w])_([^_\n]+)_(?=[^\w]|$)/g, '$1$2');
     return s.trimEnd();
   }

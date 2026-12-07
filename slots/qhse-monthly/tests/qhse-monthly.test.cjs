@@ -196,13 +196,14 @@ test('plain text strips leading bullets/markdown per line and year input allows 
     includeIntro: true,
     security: ['• **对站内卫星电话进行充电测试，工作正常。**'],
     fireText:
-      '• 第一行\n- **第二行**\n3. 保留编号\n+ 新增巡检\n_跟踪复核_\n> > - 嵌套检查\n> + 5. _复核_\n7、> + 复核泵组\n2 * 3 = 6；标签 P_101_A\n7. > + [泵组记录](docs/Pump(2).pdf)',
+      '• 第一行\n- **第二行**\n3. 保留编号\n+ 新增巡检\n_跟踪复核_\n> > - 嵌套检查\n> + 5. _复核_\n7、> + 复核泵组\n7) > + 交接复核\n2 * 3 = 6；2*3*4 = 24；标签 P_101_A\n7. > + [泵组记录](docs/Pump(2).pdf)',
     fireDrill: '开展了合成区消防实战演练。',
     policeText: QhseLogic.DEFAULT_POLICE,
   };
 
   const doc = QhseLogic.buildDocumentModel(baseState);
   assert.equal(doc.filename, 'TEST1站2100年12月QHSE相关工作总结.docx');
+  assert.ok(doc.fireFull.includes('2*3*4 = 24'), 'model/preview preserves 2*3*4 = 24');
 
   const plain = QhseLogic.buildPlainText(doc);
   assert.ok(!plain.includes('•'), 'plain text must not contain • on any line');
@@ -212,7 +213,7 @@ test('plain text strips leading bullets/markdown per line and year input allows 
   assert.ok(!plain.includes('.pdf)'), 'plain text must strip markdown link with nested parentheses');
   assert.ok(
     plain.includes(
-      '第一行\n第二行\n3. 保留编号\n新增巡检\n跟踪复核\n嵌套检查\n5. 复核\n7、复核泵组\n2 * 3 = 6；标签 P_101_A\n7. 泵组记录。开展了合成区消防实战演练。'
+      '第一行\n第二行\n3. 保留编号\n新增巡检\n跟踪复核\n嵌套检查\n5. 复核\n7、复核泵组\n7) 交接复核\n2 * 3 = 6；2*3*4 = 24；标签 P_101_A\n7. 泵组记录。开展了合成区消防实战演练。'
     )
   );
   assert.ok(plain.includes('1. 对站内卫星电话进行充电测试，工作正常。'));
@@ -476,15 +477,16 @@ test('Section 4 import enforces boundaries, preserves spacing/blank lines, and a
   assert.equal(narrativeRes.fireText, '与消防队和警察核对后，保留原始回执');
   assert.equal(narrativeRes.policeText, 'P末：已收');
 
-  // 6. pump-receipt / hazard-record / 5.下月安排 in binary DOC
+  // 6. Arabic numbered body lines (e.g. 5.核对了泵组回执) stay in Section 4; only ^[五六七八九十]+、 ends Section 4
   const trickyParas = [
     '四、与消防队和警察的沟通及问题和信息反馈情况',
     '1. 与消防队沟通及情况反馈',
     '与消防队和警察沟通后核对了泵组回执',
     '隐患治理记录已交消防队。',
     '2. 与警察沟通及情况反馈',
-    'P末：已收',
-    '5.下月安排',
+    '5.核对了泵组回执',
+    '随后警察正文保留。',
+    '五、下月安排',
     'OUT：第五节专属',
   ];
   const trickyRes = await QhseWord.parsePreviousReport(buildSyntheticLegacyDoc(trickyParas), 'tricky.doc', {
@@ -492,5 +494,23 @@ test('Section 4 import enforces boundaries, preserves spacing/blank lines, and a
     QhseLegacyDoc,
   });
   assert.equal(trickyRes.fireText, '与消防队和警察沟通后核对了泵组回执\n隐患治理记录已交消防队。');
-  assert.equal(trickyRes.policeText, 'P末：已收');
+  assert.equal(trickyRes.policeText, '5.核对了泵组回执\n随后警察正文保留。');
+
+  // 7. 2*3*4 = 24 stays intact in exported DOCX XML
+  const mathDoc = QhseLogic.buildDocumentModel({
+    year: '2026',
+    month: '10',
+    station: 'SYNTH',
+    highRisk: [],
+    hazardOverride: { found: '', handled: '', remain: '' },
+    hazards: [],
+    includeIntro: true,
+    security: [],
+    fireText: '2*3*4 = 24',
+    fireDrill: '',
+    policeText: 'P正常',
+  });
+  const mathZip = await JSZip.loadAsync(await QhseWord.buildDocxBuffer(mathDoc, JSZip));
+  const mathXml = await mathZip.file('word/document.xml').async('string');
+  assert.ok(mathXml.includes('2*3*4 = 24'), 'exported DOCX preserves 2*3*4 = 24');
 });

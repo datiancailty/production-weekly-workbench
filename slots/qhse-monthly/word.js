@@ -331,8 +331,7 @@
   const SEC3_HEADING_RE = /^(?:三[、.．\s]*|\d+[.、．\s]*)?社会安全四防(?:措施)?(?:以及风险防控主要工作简述|及风险防控[^，。；！？]*)?\s*$/;
   const SEC4_HEADING_RE =
     /^(?:四[、.．\s]*|\d+[.、．\s]*)?与消防队和警察(?:的)?(?:沟通|联系|联络)(?:及(?:问题和)?信息反馈(?:情况)?|及情况反馈)?\s*$/;
-  const SEC5_HEADING_RE =
-    /^(?:[五六七八九十]+[、.．\s]\s*\S|第[五六七八九十\d]+[章部分节]|[5-9][.、．]\s*[^，。；！？\d][^，。；！？]{0,24}$)/;
+  const SEC5_HEADING_RE = /^[五六七八九十]+、/;
 
   function parseSectionsFromParagraphs(paragraphs, filename = '', entries = null) {
     const result = {
