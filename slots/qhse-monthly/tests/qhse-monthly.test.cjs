@@ -549,6 +549,26 @@ test('Section 4 import enforces boundaries, preserves spacing/blank lines, and a
   assert.equal(crRes.fireText, '消防正文正常。');
   assert.equal(crRes.policeText, '5.核对了泵组回执\n  缩进延续行');
 
+  // 6d. Self-closing <w:t/> immediately followed by <w:cr/> must not swallow XML tags or leak Chapter 5
+  const emptyTCrXml =
+    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+    '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>' +
+    '<w:p><w:r><w:t>四、与消防队和警察的沟通及问题和信息反馈情况</w:t></w:r></w:p>' +
+    '<w:p><w:r><w:t>1. 与消防队沟通及情况反馈</w:t></w:r></w:p>' +
+    '<w:p><w:r><w:t>消防正文。</w:t></w:r></w:p>' +
+    '<w:p><w:r><w:t>2. 与警察沟通及情况反馈</w:t></w:r></w:p>' +
+    '<w:p><w:r><w:t>后续警察正文。</w:t><w:t/><w:cr/><w:t>五、下月安排</w:t><w:cr/><w:t>OUT：第五节</w:t></w:r></w:p>' +
+    '</w:body></w:document>';
+  const zEmptyT = new JSZip();
+  zEmptyT.file('word/document.xml', emptyTCrXml);
+  const emptyTRes = await QhseWord.parsePreviousReport(
+    await zEmptyT.generateAsync({ type: 'uint8array' }),
+    'empty-text-cr.docx',
+    { JSZip, QhseLegacyDoc }
+  );
+  assert.equal(emptyTRes.fireText, '消防正文。');
+  assert.equal(emptyTRes.policeText, '后续警察正文。');
+
   // 7. **复算 2*3*4 = 24** strips outer ** across 01/02/03/04 in preview, clipboard, and exported DOCX
   const mathDoc = QhseLogic.buildDocumentModel({
     year: '2026',
