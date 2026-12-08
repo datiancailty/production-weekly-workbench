@@ -124,6 +124,92 @@ browserCase('四槽常驻、文字草稿往返与 AI 缓冲区隔离', async ({ 
   await f('regenBodyBtn').click(); assert.match(await f('finalBody').inputValue(), /合成措施/);
 });
 
+browserCase('规范结语初始及新建未选、互斥与取消，草稿往返恢复原选择和正文', async ({ page, frame }) => {
+  const f = id => frame.locator('#' + id);
+  const group = frame.getByRole('group', { name: '规范结语（选填，点击选中/再次点击取消）', exact: true });
+  const buttons = group.getByRole('button');
+  const endings = ['确保机组安全平稳运行。', '确保站场设备安全平稳运行。'];
+  async function checkSelection(index) {
+    assert.deepEqual(await buttons.evaluateAll(bs => bs.map(b => [b.classList.contains('selected'), b.getAttribute('aria-pressed')])),
+      endings.map((_, i) => [i === index, String(i === index)]));
+  }
+  await checkSelection(-1);
+  await f('topicInput').fill('清理工作');
+  const stem = `${await f('startMonth').inputValue()}月${await f('startDay').inputValue()}日，中乌管道公司WKC3站顺利开展清理工作`;
+  assert.equal(await f('finalBody').inputValue(), stem + '。');
+  for (const [index, selected] of [[0, 0], [1, 1], [1, -1]]) {
+    await buttons.nth(index).click();
+    await checkSelection(selected);
+    const ending = endings[selected] ?? '';
+    const body = stem + (ending ? '，' + ending : '。');
+    assert.equal(await f('finalBody').inputValue(), body);
+    const draft = await download(page, f('draftBtn'));
+    const saved = JSON.parse(draft.bytes);
+    assert.equal(saved.fields.ending, ending);
+    await buttons.nth(0).click(); // 改变当前选择，确保断言检查的是草稿恢复后的状态。
+    await f('draftInput').setInputFiles({ name: 'draft.json', mimeType: 'application/json', buffer: draft.bytes });
+    await frame.waitForFunction(() => document.getElementById('toast').textContent.includes('已恢复文字草稿'));
+    await checkSelection(selected);
+    assert.equal(await f('finalBody').inputValue(), body);
+    if (!ending) {
+      saved.fields.ending = '非规范结语。';
+      await f('draftInput').setInputFiles({ name: 'invalid.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(saved)) });
+      await frame.waitForFunction(() => document.getElementById('toast').textContent.startsWith('无法导入草稿'));
+      await checkSelection(-1);
+      assert.equal(await f('finalBody').inputValue(), body);
+    }
+  }
+  await buttons.nth(0).click();
+  await f('newPostBtn').click();
+  await checkSelection(-1);
+  assert.match(await f('finalBody').inputValue(), /开展XXX作业。$/);
+});
+
+browserCase('粘贴纯正文不改成稿，确认后回填主题、基名和具体月日', async ({ frame }) => {
+  const f = id => frame.locator('#' + id);
+  const org = '中乌管道公司WKC3站';
+  const topic = '全站户外仪表、电动阀、接线箱积雪清理工作';
+  for (const verb of ['顺利进行', '顺利开展', '顺利完成']) {
+    await f('newPostBtn').click();
+    await f('startMonth').fill('1'); await f('startDay').fill('2');
+    const original = await f('finalBody').inputValue();
+    const body = `12月14日，${org}${verb}${topic}，为站场长期安全平稳运行筑牢了基础。`;
+    await f('aiOutputBox').fill(body);
+    assert.equal(await f('finalBody').inputValue(), original);
+    assert.equal(await f('topicInput').inputValue(), '');
+    assert.equal(await f('startMonth').inputValue(), '1'); assert.equal(await f('startDay').inputValue(), '2');
+    await f('applyAiBtn').click();
+    assert.equal(await f('topicInput').inputValue(), topic);
+    assert.equal(await f('heroBaseName').textContent(), `国脉微说--${org}开展${topic}`);
+    assert.equal(await f('startMonth').inputValue(), '12'); assert.equal(await f('startDay').inputValue(), '14');
+    assert.equal(await f('finalBody').inputValue(), body);
+  }
+  await f('aiOutputBox').fill('正文：XX月XX日，演示工作。'); await f('applyAiBtn').click();
+  assert.equal(await f('startMonth').inputValue(), '12'); assert.equal(await f('startDay').inputValue(), '14');
+});
+
+browserCase('主题为空或清洗后为空，Word、ZIP 和文件夹均在导出前提示', async ({ page, frame }) => {
+  const f = id => frame.locator('#' + id);
+  const downloads = [];
+  page.on('download', d => downloads.push(d.suggestedFilename()));
+  await frame.evaluate(() => {
+    window.showDirectoryPicker = () => { throw new Error('空主题不应打开目录选择器'); };
+  });
+  for (const topic of ['', '国脉微说--中乌管道公司WKC3站开展。']) {
+    for (const id of ['exportDocxOnlyBtn', 'exportZipOnlyBtn', 'exportFolderBtn']) {
+      await frame.locator('[data-page="compose"]').click();
+      await f('topicInput').fill(topic);
+      await f('regenBodyBtn').click();
+      if (topic) await f('finalBody').fill('手改的正文。');
+      await f('jumpExportBtn').click();
+      await f(id).click();
+      await frame.waitForFunction(() => !document.getElementById('exportDocxOnlyBtn').disabled);
+      assert.equal(await f('toast').textContent(), '请先填写事件主题，避免导出 XXX作业 占位文件名');
+    }
+  }
+  assert.deepEqual(downloads, []);
+});
+
 browserCase('模板与剪贴板、手动同步的请求边界', async ({ page, frame, ctx, requests, allowSync }) => {
   const f = id => frame.locator('#' + id);
   await ctx.grantPermissions(['clipboard-read', 'clipboard-write'], { origin });

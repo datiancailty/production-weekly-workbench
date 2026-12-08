@@ -18,7 +18,8 @@
     };
   }
 
-  const leadingDate = /^(?:(?:\d{4}年\s*)?(?:\d{1,2}|X{1,2})月\s*(?:\d{1,2}|X{1,2})日(?:\s*[-—–~～至到]\s*(?:(?:\d{1,2}|X{1,2})月)?(?:\d{1,2}|X{1,2})日)?|\d{4}[-/.]\d{1,2}[-/.]\d{1,2}(?!\d))[\s，,、：:]*/i;
+  const dateStamp = /(?:(?:\d{4}年\s*)?(\d{1,2}|X{1,2})月\s*(\d{1,2}|X{1,2})日(?:\s*[-—–~～至到]\s*(?:(?:\d{1,2}|X{1,2})月)?(?:\d{1,2}|X{1,2})日)?|\d{4}[-/.](\d{1,2})[-/.](\d{1,2})(?!\d))/i;
+  const leadingDate = new RegExp(`^${dateStamp.source}[\\s，,、：:]*`, 'i');
   const titleTail = /(?:[。，、；：！？.,;:!?\s]|[（(]已发[）)]|_副本|\.docx?)+$/i;
   const fileSafe = text => text.replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_');
 
@@ -50,8 +51,8 @@
     const month = fields.startMonth?.trim() || 'X';
     const day = fields.startDay?.trim() || 'X';
     const detail = (fields.detail || '').trim().replace(/[。，、；：！？.,;:!?\s]+$/, '');
-    const ending = ENDINGS.includes(fields.ending) ? fields.ending : ENDINGS[0];
-    return `${month}月${day}日，${org}顺利开展${topic}，${detail ? `${detail}，` : ''}${ending}`;
+    const ending = ENDINGS.includes(fields.ending) ? `，${fields.ending}` : '。';
+    return `${month}月${day}日，${org}顺利开展${topic}${detail ? `，${detail}` : ''}${ending}`;
   }
 
   function byline(fields = {}) {
@@ -67,7 +68,7 @@
     const sections = { folder: [], word: [], body: [] };
     let section = '';
     for (const line of plain.split('\n')) {
-      const label = line.match(/^\s*(文件夹名称|Word\s*文档名称|正文)\s*[:：]\s*(.*)$/i);
+      const label = line.match(/^\s*(?:\d+[.、)）]|[-*•]|#+)?\s*(文件夹名称|Word\s*文档名称|正文)\s*[:：]\s*(.*)$/i);
       if (label) {
         section = label[1] === '正文' ? 'body' : label[1] === '文件夹名称' ? 'folder' : 'word';
         sections[section].push(label[2]);
@@ -76,9 +77,20 @@
       }
     }
     const firstTitle = lines => cleanTopic(lines.find(line => line.trim()) || '', org);
+    const body = section ? sections.body.join('\n').trim() : plain;
+    const firstSentence = body.split(/[。；]/, 1)[0];
+    const date = firstSentence.match(dateStamp);
+    const month = Number(date?.[1] ?? date?.[3]);
+    const day = Number(date?.[2] ?? date?.[4]);
+    const dated = month >= 1 && month <= 12 && day >= 1 && day <= new Date(2000, month, 0).getDate();
+    let topic = firstTitle(sections.folder) || firstTitle(sections.word);
+    if (!topic) {
+      const clause = firstSentence.replace(leadingDate, '').split('，', 1)[0];
+      const unit = [org.trim(), DEFAULT_ORG].sort((a, b) => b.length - a.length).find(s => clause.startsWith(s));
+      topic = clause.slice(unit?.length ?? 0).trim().replace(/^(?:(?:顺利|独立|开展|进行了?|完成了?)\s*)+/, '');
+    }
     return {
-      topic: firstTitle(sections.folder) || firstTitle(sections.word),
-      body: section ? sections.body.join('\n').trim() : plain,
+      topic, body, startMonth: dated ? String(month) : '', startDay: dated ? String(day) : '',
     };
   }
 

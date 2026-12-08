@@ -33,7 +33,7 @@
 
   function fields() {
     const values = Object.fromEntries(Object.entries(fieldIds).map(([key, id]) => [key, $(id).value]));
-    values.ending = endings.find(button => button.classList.contains('selected')).dataset.ending;
+    values.ending = endings.find(button => button.classList.contains('selected'))?.dataset.ending ?? '';
     return values;
   }
 
@@ -123,7 +123,10 @@
     setToday(); render(); notify(`布哈拉今日：${$('startMonth').value}月${$('startDay').value}日`);
   });
   Object.values(fieldIds).forEach(id => $(id).addEventListener(id === 'bylineMode' ? 'change' : 'input', render));
-  endings.forEach(b => b.addEventListener('click', () => { selectEnding(b.dataset.ending); render(); }));
+  endings.forEach(b => b.addEventListener('click', () => {
+    selectEnding(b.classList.contains('selected') ? '' : b.dataset.ending);
+    render();
+  }));
   $('finalBody').addEventListener('input', () => { manual = true; render(); });
   $('regenBodyBtn').addEventListener('click', () => { manual = false; render(); notify('已按字段重新生成正文'); });
 
@@ -159,6 +162,10 @@
     const result = core.parseAI(input, $('orgName').value);
     if (!result.topic && !result.body) return notify('未读到标题或正文，请检查整理结果');
     if (result.topic) $('topicInput').value = result.topic;
+    if (result.startMonth && result.startDay) {
+      $('startMonth').value = result.startMonth;
+      $('startDay').value = result.startDay;
+    }
     if (result.body) { manual = true; $('finalBody').value = result.body; }
     render(); notify('已应用整理结果，并更新预览');
   });
@@ -266,7 +273,7 @@
       if (draft?.type !== 'pww:slot4:draft' || draft.version !== 1) throw new Error('不是受支持的国脉微说草稿');
       const f = draft.fields;
       if (!f || Object.keys(fieldIds).some(k => typeof f[k] !== 'string') || !['same', 'split'].includes(f.bylineMode) ||
-          !endings.some(b => b.dataset.ending === f.ending) || typeof draft.bodyManual !== 'boolean' ||
+          (f.ending !== '' && !endings.some(b => b.dataset.ending === f.ending)) || typeof draft.bodyManual !== 'boolean' ||
           ['finalBody', 'rawWorkInput', 'aiOutputBox'].some(k => typeof draft[k] !== 'string')) throw new Error('文字字段或正文状态不完整');
       Object.entries(fieldIds).forEach(([k, id]) => { $(id).value = f[k]; });
       selectEnding(f.ending); manual = draft.bodyManual;
@@ -277,13 +284,14 @@
   $('newPostBtn').addEventListener('click', () => {
     for (const id of Object.values(fieldIds)) $(id).value = $(id).defaultValue || '';
     $('bylineMode').value = 'same'; $('rawWorkInput').value = ''; $('aiOutputBox').value = '';
-    setToday(); selectEnding(endings[0].dataset.ending); manual = false; releasePhotos(); render(); switchPage('compose');
+    setToday(); selectEnding(''); manual = false; releasePhotos(); render(); switchPage('compose');
     notify('已新建稿件');
   });
 
   const exportButtons = ['topExportFolderBtn', 'exportFolderBtn', 'exportZipOnlyBtn', 'exportDocxOnlyBtn'];
   async function exportFiles(mode) {
     const f = fields();
+    if (!core.cleanTopic(f.topic, f.orgName)) return notify('请先填写事件主题，避免导出 XXX作业 占位文件名');
     const base = core.baseName(f);
     const body = $('finalBody').value;
     const byline = core.byline(f);
@@ -313,5 +321,5 @@
   $('exportZipOnlyBtn').addEventListener('click', () => exportFiles('zip'));
   $('exportDocxOnlyBtn').addEventListener('click', () => exportFiles('docx'));
 
-  setToday(); selectEnding(endings[0].dataset.ending); switchPage('compose'); render();
+  setToday(); selectEnding(''); switchPage('compose'); render();
 })();

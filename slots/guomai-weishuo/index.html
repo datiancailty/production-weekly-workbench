@@ -8,9 +8,9 @@
   <link rel="stylesheet" href="styles.css?v=0.4.2" />
   <script defer src="vendor/jszip.min.js"></script>
   <script defer src="prompts.js"></script>
-  <script defer src="core.js"></script>
+  <script defer src="core.js?v=0.4.3"></script>
   <script defer src="word.js?v=0.4.2"></script>
-  <script defer src="app.js"></script>
+  <script defer src="app.js?v=0.4.3"></script>
 </head>
 <body>
   <div class="app-shell">
@@ -101,10 +101,10 @@
             </label>
 
             <div class="field-gap">
-              <span class="field-label" id="endingLabel">规范结语（按模板二选一）</span>
+              <span class="field-label" id="endingLabel">规范结语（选填，点击选中/再次点击取消）</span>
               <div class="pill-group" id="endingGroup" role="group" aria-labelledby="endingLabel">
-                <button type="button" class="pill-opt selected" data-ending="确保机组安全平稳运行。">确保机组安全平稳运行。</button>
-                <button type="button" class="pill-opt" data-ending="确保站场设备安全平稳运行。">确保站场设备安全平稳运行。</button>
+                <button type="button" class="pill-opt" aria-pressed="false" data-ending="确保机组安全平稳运行。">确保机组安全平稳运行。</button>
+                <button type="button" class="pill-opt" aria-pressed="false" data-ending="确保站场设备安全平稳运行。">确保站场设备安全平稳运行。</button>
               </div>
             </div>
 

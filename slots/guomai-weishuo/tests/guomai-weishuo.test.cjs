@@ -25,7 +25,7 @@ test('日期为塔什干月、日字符串，在 UTC 19:00 跨年', () => {
 test('空表单使用确认稿占位，不带入当前日期、人员、设备或处理措施', () => {
   assert.equal(core.cleanTopic('   ', ''), '');
   assert.equal(core.baseName({}), `国脉微说--${defaultOrg}开展XXX作业`);
-  assert.equal(core.composeBody({}), `X月X日，${defaultOrg}顺利开展XXX作业，确保机组安全平稳运行。`);
+  assert.equal(core.composeBody({}), `X月X日，${defaultOrg}顺利开展XXX作业。`);
   assert.equal(core.byline({}), '文/图/XXX');
 });
 
@@ -51,7 +51,21 @@ test('只有文件名替换非法字符；正文保留单位、编号、比较�
   assert.equal(core.composeBody(fields),
     '4月5日，演示/组顺利开展A\\B/C:D*E?"F"<G>|H工作，测试值 A/B < 2；记录另存，确保站场设备安全平稳运行。');
   assert.equal(core.composeBody({ ...fields, detail: ' ', ending: '未获确认的结语。' }),
-    '4月5日，演示/组顺利开展A\\B/C:D*E?"F"<G>|H工作，确保机组安全平稳运行。');
+    '4月5日，演示/组顺利开展A\\B/C:D*E?"F"<G>|H工作。');
+});
+
+test('结语选填：白名单才加逗号与结语；空串与未知值均直接收句', () => {
+  const fields = { topic: '仪表复核工作', startMonth: '2', startDay: '3' };
+  const head = `2月3日，${defaultOrg}顺利开展仪表复核工作`;
+  for (const detail of ['', '记录已核对。']) {
+    const stem = detail ? head + '，记录已核对' : head;
+    for (const ending of ['', '任意结语。']) {
+      assert.equal(core.composeBody({ ...fields, detail, ending }), stem + '。');
+    }
+    for (const ending of ['确保机组安全平稳运行。', '确保站场设备安全平稳运行。']) {
+      assert.equal(core.composeBody({ ...fields, detail, ending }), `${stem}，${ending}`);
+    }
+  }
 });
 
 test('署名按模式输出，不在分开署名时推断摄影者', () => {
@@ -60,21 +74,44 @@ test('署名按模式输出，不在分开署名时推断摄影者', () => {
   assert.equal(core.byline({ bylineMode: 'split', authorName: '甲', photoAuthor: '' }), '文/甲 图/XXX');
 });
 
-test('AI 识别加粗标签、分行标题和多行正文；文件夹优先，保留手改正文', () => {
-  const ai = '**Word 文档名称：**备选工作.docx\r\n'
-    + '**文件夹名称**：\r\n**国脉微说--演示站顺利开展A/B核对工作。（已发）_副本**\r\n'
-    + '__正文：__\r\n**A/B < 3**，保留手改。\r\n  第二行 * 单星号。';
+test('AI 识别带编号、项目符号和加粗的标签；文件夹优先，月日取自正文', () => {
+  const ai = '1. **Word 文档名称：**备选工作.docx\r\n'
+    + '- **文件夹名称**：\r\n**国脉微说--演示站顺利开展A/B核对工作。（已发）_副本**\r\n'
+    + '• __正文：__\r\n12月14日，**A/B < 3**，保留手改。\r\n  第二行 * 单星号。';
   assert.deepEqual(core.parseAI(ai, '演示站'), {
-    topic: 'A/B核对工作', body: 'A/B < 3，保留手改。\n  第二行 * 单星号。',
+    topic: 'A/B核对工作', body: '12月14日，A/B < 3，保留手改。\n  第二行 * 单星号。',
+    startMonth: '12', startDay: '14',
   });
 });
 
-test('AI 缺项不猜测；空标签不吞下一栏；无标签的手工正文直接返回', () => {
-  assert.deepEqual(core.parseAI('文件夹名称：\nWord文档名称: 顺利开展演示作业.DOC\n正文：', ''),
-    { topic: '演示作业', body: '' });
-  assert.deepEqual(core.parseAI('正文：\n原文：1/2。\n文件夹名称：', ''), { topic: '', body: '原文：1/2。' });
-  assert.deepEqual(core.parseAI('  我的手改正文 / ?  ', ''), { topic: '', body: '我的手改正文 / ?' });
-  assert.deepEqual(core.parseAI('', ''), { topic: '', body: '' });
+test('AI 空标签不吞下一栏，Word 标题优先于正文，标题日期不用于回填', () => {
+  const noDate = { startMonth: '', startDay: '' };
+  const body = `XX月XX日，${defaultOrg}开展测试工作。后续在2月3日复核。`;
+  assert.deepEqual(core.parseAI('文件夹名称：\nWord文档名称: 顺利开展演示作业.DOC\n正文：'),
+    { topic: '演示作业', body: '', ...noDate });
+  assert.deepEqual(core.parseAI(`文件夹名称：\n2、Word文档名称: 3月15日，顺利开展演示作业.DOC\n# 正文：${body}`),
+    { topic: '演示作业', body, ...noDate });
+  assert.deepEqual(core.parseAI('正文：\n原文：1/2。\n文件夹名称：'), { topic: '原文：1/2', body: '原文：1/2。', ...noDate });
+  assert.deepEqual(core.parseAI('  我的手改正文 / ?  '), { topic: '我的手改正文 / ?', body: '我的手改正文 / ?', ...noDate });
+  assert.deepEqual(core.parseAI(''), { topic: '', body: '', ...noDate });
+});
+
+test('纯正文剥离日期、单位与连续动词，保留顿号和正文，得到准确基名', () => {
+  const topic = '全站户外仪表、电动阀、接线箱积雪清理工作';
+  for (const [org, unit, verbs, tail] of [
+    [defaultOrg, defaultOrg, '顺利进行', '，为站场长期安全平稳运行筑牢了基础。'],
+    ['演示站', '演示站', '顺利开展', '。次句不进入主题。'],
+    ['演示站', defaultOrg, '顺利完成', '；当日已记录。'],
+    ['演示站', '演示站', '独立进行了', '。'],
+    [defaultOrg, defaultOrg, '顺利独立完成了', '。'],
+  ]) {
+    const body = `12月14日，${unit}${verbs}${topic}${tail}`;
+    const result = core.parseAI(body, org);
+    assert.deepEqual(result, { topic, body, startMonth: '12', startDay: '14' });
+    assert.equal(core.baseName({ orgName: org, topic: result.topic }), `国脉微说--${org}开展${topic}`);
+  }
+  const wrapped = `12月14日，\n${defaultOrg}顺利进行${topic}。`;
+  assert.deepEqual(core.parseAI(wrapped), { topic, body: wrapped, startMonth: '12', startDay: '14' });
 });
 
 test('照片只认原文件名的最终扩展名，不用 MIME 猜测；按有效照片数连续编号', () => {
