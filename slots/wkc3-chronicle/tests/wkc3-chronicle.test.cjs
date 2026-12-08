@@ -407,19 +407,22 @@ test('slot3 OOXML .docx export (DengXian, 2.15x spacing, standard margins) and .
   assert.ok(css.includes('font-size: 14pt') && css.includes('font-size: 12pt'));
 });
 
-test('workbench shell CSP, 3-slot iframe keep-alive, and v0.3.0 asset versions', () => {
+test('workbench shell CSP, 4-slot iframe keep-alive, and v0.4.0 asset versions', () => {
   const rootDir = path.join(__dirname, '..', '..', '..');
   const rootHtml = fs.readFileSync(path.join(rootDir, 'index.html'), 'utf8');
   const shellJs = fs.readFileSync(path.join(rootDir, 'shell', 'shell.js'), 'utf8');
   const slot3Html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
 
   assert.ok(rootHtml.includes("connect-src 'none'"), 'root index.html must keep connect-src none');
-  assert.ok(rootHtml.includes('./shell/shell.css?v=0.3.0') && rootHtml.includes('./shell/shell.js?v=0.3.0'));
+  assert.ok(rootHtml.includes('href="./shell/shell.css?v=0.4.0"') && rootHtml.includes('src="./shell/shell.js?v=0.4.0"'));
   assert.ok(rootHtml.includes('id="slotFrame-weekly-report"'));
   assert.ok(rootHtml.includes('id="slotFrame-qhse-monthly"'));
   assert.ok(rootHtml.includes('id="slotFrame-wkc3-chronicle"'));
   assert.ok(!rootHtml.includes('WKC3 大事记<span class="wb-tag">规划中</span>'));
-  assert.ok(rootHtml.includes('待定插槽<span class="wb-tag">规划中</span>'));
+  assert.ok(!rootHtml.includes('待定插槽<span class="wb-tag">规划中</span>'));
+  assert.match(rootHtml, /<button\b[^>]*data-slot="guomai-weishuo"[^>]*>\s*<span\b[^>]*class="wb-live-dot"[^>]*><\/span>\s*国脉微说\s*<\/button>/);
+  assert.match(rootHtml, /<iframe\b[^>]*id="slotFrame-guomai-weishuo"[^>]*src="\.\/slots\/guomai-weishuo\/index\.html\?v=0\.4\.0"[^>]*>/);
+  assert.match(shellJs, /'guomai-weishuo':\s*\{[^}]*\bactive:\s*true\b/);
   assert.ok(shellJs.includes("'wkc3-chronicle'") && shellJs.includes('active: true'));
 
   assert.ok(slot3Html.includes('connect-src https://api.github.com'));

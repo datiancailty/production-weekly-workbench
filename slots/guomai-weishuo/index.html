@@ -1,0 +1,251 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; font-src 'self'; connect-src https://api.github.com; object-src 'none'; base-uri 'none'; form-action 'none'" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>国脉微说 · 投稿打包</title>
+  <link rel="stylesheet" href="styles.css" />
+  <script defer src="vendor/jszip.min.js"></script>
+  <script defer src="prompts.js"></script>
+  <script defer src="core.js"></script>
+  <script defer src="word.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-mark">W3</div>
+        <div><strong>国脉微说</strong><span>槽位 04 · 站场宣传</span></div>
+      </div>
+      <button type="button" class="new-report" id="newPostBtn">＋ 新建一篇国脉微说</button>
+      <nav id="nav" aria-label="微说投稿步骤">
+        <p>微说投稿</p>
+        <button type="button" class="nav-item selected" data-page="compose"><span>00</span>稿件编写<i id="badge-compose">编辑中</i></button>
+        <button type="button" class="nav-item" data-page="media"><span>01</span>现场配图与打包<i id="badge-media">0 张</i></button>
+        <button type="button" class="nav-item" data-page="export"><span>02</span>预览与一键导出<i id="badge-export">待准备</i></button>
+      </nav>
+      <div class="sidebar-footer">
+        <div><span>待打包文件</span><strong id="sidebarFiles">0 项</strong></div>
+        <progress class="progress" id="bundleProgress" value="0" max="1" aria-label="打包准备进度"></progress>
+        <small>所有照片、Word 与压缩包均在浏览器本地生成，不上传</small>
+      </div>
+    </aside>
+
+    <main>
+      <header class="topbar">
+        <div>
+          <div class="crumb">国脉微说 / <span id="crumb">稿件编写</span></div>
+          <h1 id="topbarTitle">国脉微说投稿打包</h1>
+        </div>
+        <div class="top-actions">
+          <button type="button" class="btn" id="importDraftBtn">导入草稿</button>
+          <input type="file" id="draftInput" accept=".json,application/json" hidden />
+          <button type="button" class="btn" id="draftBtn">下载草稿</button>
+          <button type="button" class="btn" id="jumpExportBtn">预览与导出</button>
+          <button type="button" class="btn primary" id="topExportFolderBtn">📁 一键导出完整文件夹</button>
+        </div>
+      </header>
+
+      <div class="content">
+        <!-- 00 稿件编写 -->
+        <section class="page" id="page-compose">
+          <div class="hero-card">
+            <div class="hero-copy">
+              <span class="eyebrow">当前投稿 · 槽位 04（自动防重复前缀）</span>
+              <h2 id="heroBaseName">待填写事件主题</h2>
+              <p>文件夹、照片、Word 文档、ZIP 压缩包统一自动套用此标准名称，彻底避免手工重复粘贴前缀。</p>
+            </div>
+          </div>
+
+          <article class="card">
+            <div class="card-head">
+              <div><h3>基本信息与标准句式</h3><p>严格按国脉微说规范：文件名不含“顺利”，正文固定包含“顺利”</p></div>
+              <div class="quick-actions">
+                <button type="button" class="skip-btn neutral" id="syncTodayBtn">读取布哈拉今日</button>
+              </div>
+            </div>
+
+            <div class="form-grid two">
+              <label>月份<input id="startMonth" type="number" min="1" max="12" /></label>
+              <label>日期（号）<input id="startDay" type="number" min="1" max="31" /></label>
+            </div>
+
+            <div class="form-grid two field-gap">
+              <label>投稿单位名称<input id="orgName" value="中乌管道公司WKC3站" /></label>
+              <div>
+                <label for="authorName">署名（默认文/图同人）</label>
+                <div class="byline-fields">
+                  <input id="authorName" placeholder="请输入姓名" />
+                  <select id="bylineMode" aria-label="署名方式">
+                    <option value="same" selected>文/图/同人</option>
+                    <option value="split">文、图分开</option>
+                  </select>
+                </div>
+              </div>
+            </div>
+
+            <div id="photoAuthorWrap" class="field-gap" hidden>
+              <label>摄影 / 图作者姓名<input id="photoAuthor" placeholder="请输入配图作者姓名" /></label>
+            </div>
+
+            <label class="field-gap">
+              事件主题（以“作业”或“工作”结尾，自动拼接文件名与正文）
+              <input id="topicInput" placeholder="请输入事件主题" />
+            </label>
+
+            <label class="field-gap">
+              处理措施及实际效果（选填，留空不拼）
+              <input id="detailInput" placeholder="仅填写已记录的措施及效果" />
+            </label>
+
+            <div class="field-gap">
+              <span class="field-label" id="endingLabel">规范结语（按模板二选一）</span>
+              <div class="pill-group" id="endingGroup" role="group" aria-labelledby="endingLabel">
+                <button type="button" class="pill-opt selected" data-ending="确保机组安全平稳运行。">确保机组安全平稳运行。</button>
+                <button type="button" class="pill-opt" data-ending="确保站场设备安全平稳运行。">确保站场设备安全平稳运行。</button>
+              </div>
+            </div>
+
+            <label class="body-field">
+              最终 Word 正文（自动生成，可直接在框内微调）
+              <textarea id="finalBody" rows="3"></textarea>
+            </label>
+            <div class="body-actions">
+              <button type="button" class="skip-btn neutral" id="regenBodyBtn">↻ 按上方字段重新生成正文</button>
+            </div>
+          </article>
+
+          <article class="card ai-card">
+            <div class="card-head">
+              <div><h3>AI 辅助整理（WKC3 站「国脉微说」标题及正文撰写）</h3><p>第 1 步复制去免费网页版整理 → 第 2 步粘贴到下方结果框核对微调 → 第 3 步点「确认应用」同步标题、正文与预览</p></div>
+              <div class="quick-actions">
+                <button type="button" class="btn small" id="copyPromptBtn">1. 复制完整 Prompt + 原始记录</button>
+                <button type="button" class="skip-btn neutral" id="pasteAiBtn">2. 粘贴整理结果</button>
+                <button type="button" class="skip-btn" id="clearAiBtn">清空</button>
+              </div>
+            </div>
+            <div class="ai-privacy"><b>说明：</b>点击上方按钮一次复制完整 Prompt＋原始记录，去外部网页版整理后贴回下方结果框微调确认即可；常规操作零自动外网请求。</div>
+            <details class="prompt-panel">
+              <summary>查看与管理本模块完整 Prompt</summary>
+              <div class="prompt-toolbar">
+                <div class="quick-actions">
+                  <button type="button" class="btn small" id="togglePromptEditBtn">✎ 解锁编辑</button>
+                  <button type="button" class="btn small" id="savePromptLocalBtn">✓ 保存到本机</button>
+                  <button type="button" class="btn small" id="syncPromptGithubBtn">☁ 同步到 GitHub</button>
+                  <button type="button" class="skip-btn neutral" id="resetPromptDefaultBtn">恢复默认</button>
+                </div>
+                <span id="promptStatusBadge" class="status">默认模板</span>
+              </div>
+              <label>固定撰写规范<textarea id="promptWeishuo" class="prompt-text" readonly></textarea></label>
+              <details class="github-sync-panel">
+                <summary>GitHub 同步设置（仅同步模板文件，不传业务数据）</summary>
+                <div class="github-sync-row">
+                  <input type="password" id="githubPatInput" aria-label="GitHub Personal Access Token" autocomplete="off" placeholder="输入 GitHub Personal Access Token（仅存本机 localStorage）" />
+                  <button type="button" class="btn small" id="saveGithubPatBtn">保存 Token</button>
+                  <button type="button" class="skip-btn" id="clearGithubPatBtn">清除 Token</button>
+                </div>
+                <p id="githubPatStatus" class="github-sync-hint">同步目标：slots/guomai-weishuo/prompts.js @ main</p>
+              </details>
+            </details>
+            <label>原始工作记录（此框不会直接进入 Word）<textarea id="rawWorkInput" rows="3" placeholder="把现场工作记录粘贴到这里..."></textarea></label>
+            <label>整理后输出正文（可手动微调，核对后点击「确认应用」）<textarea id="aiOutputBox" rows="4" placeholder="粘贴文件夹名称、Word 文档名称和正文，在此核对后确认应用。"></textarea></label>
+            <div class="quick-actions apply-actions">
+              <button type="button" class="btn primary small" id="applyAiBtn">✓ 确认应用到标题、正文与预览</button>
+            </div>
+          </article>
+
+          <div class="next-bar">
+            <span><strong>下一步：</strong>选择现场配图（支持 1 张或多张）并核对自动打包清单</span>
+            <button type="button" class="btn primary" data-go="media">上传现场配图 →</button>
+          </div>
+        </section>
+
+        <!-- 01 现场配图与打包清单 -->
+        <section class="page" id="page-media" hidden>
+          <div class="section-intro">
+            <div>
+              <span class="eyebrow">第 1 步 · 配图与文件命名</span>
+              <h2>现场配图与自动打包清单</h2>
+              <p>支持 1 张或多张现场照片（JPG / PNG / WebP）；单张自动同名，多张自动编号 (1)、(2)，自动打入 .zip 压缩包。</p>
+            </div>
+            <span class="rule-chip">自动重命名 · 自动打 ZIP</span>
+          </div>
+
+          <article class="card">
+            <div class="card-head">
+              <div><h3>上传现场照片</h3><p>本地直接读取，不上传服务器；导出时保持原图清晰度不压缩画质</p></div>
+              <button type="button" class="skip-btn" id="clearPhotosBtn">清空全部照片</button>
+            </div>
+
+            <label class="drop-zone" id="photoDropZone" for="photoInput">
+              <input id="photoInput" type="file" accept="image/jpeg,image/png,image/webp" multiple />
+              <span>
+                <strong>＋ 点击选择或拖入现场照片（支持多选）</strong>
+                <small>JPG / PNG / WebP，单张命名与 Word 同名，多张自动加 (1)、(2) 编号</small>
+              </span>
+            </label>
+
+            <div id="photoGrid" class="photo-grid"><p class="photo-empty">暂未选择照片</p></div>
+          </article>
+
+          <article class="card">
+            <div class="card-head">
+              <div><h3>导出文件夹与三类文件清单预览</h3><p>点击导出时将自动新建以下文件夹，并将照片、Word、ZIP 压缩包一次性放入</p></div>
+              <span class="status" id="bundleCountBadge">共 0 项文件</span>
+            </div>
+            <div class="tree-box" id="folderTree"></div>
+          </article>
+
+          <div class="next-bar">
+            <span><strong>下一步：</strong>查看 Word 成稿预览并一键导出完整文件夹</span>
+            <button type="button" class="btn primary" data-go="export">预览与一键导出 →</button>
+          </div>
+        </section>
+
+        <!-- 02 预览与一键导出 -->
+        <section class="page" id="page-export" hidden>
+          <div class="section-intro">
+            <div>
+              <span class="eyebrow">第 2 步 · 核对与打包落盘</span>
+              <h2>Word 成稿预览与一键导出</h2>
+              <p>支持目录写入时，可在本机新建文件夹；不支持时，下载包含完整文件夹的 ZIP。</p>
+            </div>
+            <span class="rule-chip">预览 = 导出 Word</span>
+          </div>
+
+          <article class="card">
+            <div class="export-banner">
+              <div>
+                <strong>一键生成：独立文件夹 ＝ 照片 ＋ Word（.docx）＋ 照片与Word压缩包（.zip）</strong>
+                <small id="exportPathHint">目标文件夹：待填写事件主题</small>
+              </div>
+              <div class="quick-actions">
+                <button type="button" class="btn primary" id="exportFolderBtn">📁 一键导出完整文件夹</button>
+                <button type="button" class="btn" id="exportZipOnlyBtn">📦 仅下载照片+Word压缩包</button>
+                <button type="button" class="btn" id="exportDocxOnlyBtn">📄 仅下载 Word</button>
+              </div>
+            </div>
+
+            <div class="card-head">
+              <div><h3>A4 Word 成稿高保真预览</h3><p>等线 14 磅，正文首行缩进两字，空一行后左对齐署名</p></div>
+              <button type="button" class="btn small" id="copyTextBtn">复制纯文本（无圆点）</button>
+            </div>
+
+            <div class="word-preview-shell" tabindex="0" role="region" aria-label="A4 成稿预览，可横向滚动">
+              <div class="word-paper" id="wordPaper">
+                <p class="doc-body"></p>
+                <p class="doc-blank"></p>
+                <p class="doc-byline"></p>
+              </div>
+            </div>
+          </article>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+</body>
+</html>

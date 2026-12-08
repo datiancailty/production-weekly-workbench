@@ -7,7 +7,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>周报助手 · 运营工作台</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2032%2032'%3E%3Crect%20width='32'%20height='32'%20rx='6'%20fill='%2318181b'/%3E%3Ctext%20x='16'%20y='22'%20text-anchor='middle'%20font-family='sans-serif'%20font-size='17'%20font-weight='bold'%20fill='white'%3EW3%3C/text%3E%3C/svg%3E" />
-  <link rel="stylesheet" href="./shell/shell.css?v=0.3.0" />
+  <link rel="stylesheet" href="./shell/shell.css?v=0.4.0" />
 </head>
 <body>
   <header class="wb-topbar">
@@ -28,8 +28,8 @@
       <button type="button" class="wb-tab" data-slot="wkc3-chronicle">
         <span class="wb-live-dot" aria-hidden="true"></span>WKC3 大事记
       </button>
-      <button type="button" class="wb-tab" data-slot="slot-4">
-        待定插槽<span class="wb-tag">规划中</span>
+      <button type="button" class="wb-tab" data-slot="guomai-weishuo">
+        <span class="wb-live-dot" aria-hidden="true"></span>国脉微说
       </button>
     </nav>
 
@@ -63,6 +63,15 @@
       hidden
     ></iframe>
 
+    <iframe
+      id="slotFrame-guomai-weishuo"
+      class="wb-frame"
+      data-slot-frame="guomai-weishuo"
+      title="国脉微说"
+      src="./slots/guomai-weishuo/index.html?v=0.4.0"
+      hidden
+    ></iframe>
+
     <section id="slotPlaceholder" class="wb-placeholder" hidden aria-live="polite">
       <article class="wb-card">
         <div class="wb-card-head">
@@ -92,6 +101,6 @@
     </section>
   </main>
 
-  <script src="./shell/shell.js?v=0.3.0"></script>
+  <script src="./shell/shell.js?v=0.4.0"></script>
 </body>
 </html>

@@ -14,12 +14,9 @@
       title: 'WKC3 大事记',
       active: true,
     },
-    'slot-4': {
-      no: '槽位 04 / 04',
-      title: '待定插槽',
-      active: false,
-      path: 'slots/slot-4/',
-      desc: '为后续新增站场业务工具预留的独立静态槽位，启用后与现有模块严格隔离。',
+    'guomai-weishuo': {
+      title: '国脉微说',
+      active: true,
     },
   };
 
@@ -39,7 +36,7 @@
   const backBtn = document.getElementById('backToWeeklyBtn');
 
   function resolveSlot() {
-    const key = window.location.hash.replace(/^#/, '').trim();
+    const key = window.location.hash.slice(1).split('?')[0].trim();
     return Object.hasOwn(SLOTS, key) ? key : DEFAULT_SLOT;
   }
 
