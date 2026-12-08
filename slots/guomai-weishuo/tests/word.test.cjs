@@ -19,27 +19,46 @@ test('CJS 与全局对象暴露同一组接口，无需注入 JSZip', () => {
   assert.deepEqual(Object.keys(word).sort(), ['buildBundle', 'buildDocx', 'buildOuterZip', 'writeFolder']);
 });
 
-test('DOCX 入口、正文换行与空段、字号、缩进、署名及版心', async () => {
-  const bytes = await word.buildDocx('  甲<&>"\'𠀀\t尾  \r\n\r\n乙\x00\x07\ufffe\uffff\ud800\n丙\r丁', ' 签&名 ');
+test('DOCX 入口、正文换行与空段、署名分隔、段落格式及节设置', async () => {
+  const bytes = await word.buildDocx('  甲<&>"\'𠀀\t尾  \r\n\r\n乙\x00\x07\ufffe\uffff\ud800\n丙\r丁\n', ' 签&名 \n乙署名');
   assert.ok(bytes instanceof Uint8Array);
   const zip = await readZip(bytes);
   assert.match(await zip.file('[Content_Types].xml').async('string'), /PartName="\/word\/document.xml" ContentType="application\/vnd\.openxmlformats-officedocument\.wordprocessingml\.document\.main\+xml"/);
   assert.match(await zip.file('_rels/.rels').async('string'), /relationships\/officeDocument" Target="word\/document.xml"/);
   const xml = await zip.file('word/document.xml').async('string');
-  const ps = xml.match(/<w:p>[\s\S]*?<\/w:p>/g);
-  assert.deepEqual(ps.map(p => [...p.matchAll(/<w:t xml:space="preserve">([^<]*)<\/w:t>|<w:tab\/>/g)]
-    .map(m => m[1] ?? '\t').join('')), ['  甲&lt;&amp;&gt;&quot;&apos;𠀀\t尾  ', '', '乙', '丙', '丁', '', ' 签&amp;名 ']);
+  const [, paragraphs, section] = xml.match(/<w:body>(.*?)<w:sectPr>(.*?)<\/w:sectPr><\/w:body>/s);
+  const ps = paragraphs.match(/<w:p>.*?<\/w:p>/gs);
+  assert.equal(ps.join(''), paragraphs);
+  const bodyLines = ['  甲&lt;&amp;&gt;&quot;&apos;𠀀\t尾  ', '', '乙', '丙', '丁', ''];
+  const expected = [...bodyLines, '', ' 签&amp;名 ', '乙署名'];
+  assert.equal(ps.length, expected.length);
   for (const [i, p] of ps.entries()) {
-    assert.match(p, /<w:jc w:val="left"\/>/);
-    assert.match(p, i < 5 ? /<w:ind w:firstLine="560" w:firstLineChars="200"\/>/ : /<w:ind w:firstLine="0"\/>/);
-    for (const props of p.matchAll(/<w:rPr>([\s\S]*?)<\/w:rPr>/g)) {
-      for (const attr of ['ascii', 'hAnsi', 'eastAsia', 'cs']) assert.ok(props[1].includes(`w:${attr}="DengXian"`));
-      assert.match(props[1], /<w:sz w:val="28"\/><w:szCs w:val="28"\/>/);
+    const [, pPr, run] = p.match(/^<w:p><w:pPr>(.*?)<\/w:pPr>(.*?)<\/w:p>$/s);
+    assert.match(pPr, /<w:spacing w:before="0" w:after="0"\/>/);
+    if (i < bodyLines.length) {
+      assert.match(pPr, /<w:jc w:val="both"\/>/);
+      assert.match(pPr, /<w:ind w:firstLine="560" w:firstLineChars="200"\/>/);
+    } else if (i > bodyLines.length) {
+      assert.match(pPr, /<w:jc w:val="right"\/>/);
+      assert.match(pPr, /<w:ind w:firstLine="0"\/>/);
     }
-    assert.match(p, /<w:rPr>/);
+    const [rPr, fonts] = pPr.match(/<w:rPr><w:rFonts ([^>]+)\/><w:sz w:val="28"\/><w:szCs w:val="28"\/><\/w:rPr>/);
+    assert.deepEqual(Object.fromEntries([...fonts.matchAll(/w:(\w+)="([^"]*)"/g)].map(([, k, v]) => [k, v])), {
+      hint: 'eastAsia', ascii: 'Calibri', hAnsi: 'Calibri', eastAsia: '宋体', cs: 'Times New Roman',
+    });
+    if (expected[i] === '') {
+      assert.equal(run, '');
+    } else {
+      const [, runProps, content] = run.match(/^<w:r>(<w:rPr>.*?<\/w:rPr>)(.*?)<\/w:r>$/s);
+      assert.equal(runProps, rPr);
+      const tokens = [...content.matchAll(/<w:t xml:space="preserve">([^<\t\r\n]*)<\/w:t>|<w:tab\/>/g)];
+      assert.equal(tokens.map(m => m[0]).join(''), content);
+      assert.equal(tokens.map(m => m[1] ?? '\t').join(''), expected[i]);
+    }
   }
-  assert.match(xml, /<w:pgSz w:w="11906" w:h="16838"\/>/);
-  assert.match(xml, /<w:pgMar w:top="1440" w:right="1800" w:bottom="1440" w:left="1800" w:header="851" w:footer="992" w:gutter="0"\/>/);
+  assert.equal(section, '<w:pgSz w:w="11906" w:h="16838"/>' +
+    '<w:pgMar w:top="1440" w:right="1800" w:bottom="1440" w:left="1800" w:header="851" w:footer="992" w:gutter="0"/>' +
+    '<w:cols w:space="425" w:num="1"/><w:docGrid w:type="lines" w:linePitch="312" w:charSpace="0"/>');
   assert.doesNotMatch(xml, /<w:numPr|\u2022/);
 });
 

@@ -305,13 +305,13 @@ input[readonly], textarea[readonly] { background: var(--locked-bg); border-color
 .word-paper {
   width: 595.3pt; min-height: 841.9pt; margin: 0 auto; padding: 72pt 90pt;
   background: #fff; color: #000; box-shadow: var(--shadow-paper);
-  font-family: "DengXian", "等线", "Microsoft YaHei", "PingFang SC", sans-serif;
-  font-size: 14pt; line-height: normal;
+  font-family: "Calibri", "Songti SC", "SimSun", "宋体", serif;
+  font-size: 14pt; line-height: 31.2pt;
 }
 .word-paper p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
-.word-paper p.doc-body { text-indent: 2em; text-align: left; }
+.word-paper p.doc-body { text-indent: 2em; text-align: justify; }
 .word-paper p:empty { min-height: 1lh; }
-.word-paper p.doc-byline { text-indent: 0; text-align: left; }
+.word-paper p.doc-byline { text-indent: 0; text-align: right; }
 
 .export-banner {
   display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 14px;

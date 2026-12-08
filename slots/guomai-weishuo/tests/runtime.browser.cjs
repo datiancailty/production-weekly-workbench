@@ -190,15 +190,35 @@ browserCase('合成照片多选与拖放、A4 版心、下载与文件夹写入/
   await f('jumpExportBtn').click();
   await ctx.grantPermissions(['clipboard-read', 'clipboard-write'], { origin });
   await f('copyTextBtn').click(); assert.equal(await frame.evaluate(() => navigator.clipboard.readText()), body + '\n\n文/图/丙');
+  assert.deepEqual(await f('wordPaper').locator(':scope > p').allTextContents(), [...body.split('\n'), '', '文/图/丙']);
+  const px = pt => pt * 96 / 72;
+  function closePx(actual, expected, label) {
+    assert.ok(Math.abs(actual - expected) < 0.1, `${label}：${actual}px，应为 ${expected}px`);
+  }
   for (const width of [1440,390]) {
     await page.setViewportSize({ width, height: 900 });
-    const layout = await frame.evaluate(() => {
-      const p = document.querySelector('.word-paper'); const css = getComputedStyle(p);
-      return [p.getBoundingClientRect().width - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight),
-        innerWidth >= document.documentElement.scrollWidth, parseFloat(getComputedStyle(p.querySelector('p')).textIndent)];
+    const layout = await f('wordPaper').evaluate(paper => {
+      const css = getComputedStyle(paper);
+      const body = getComputedStyle(paper.querySelector('.doc-body'));
+      const byline = getComputedStyle(paper.querySelector('.doc-byline'));
+      return {
+        contentWidth: paper.getBoundingClientRect().width - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight),
+        fits: innerWidth >= document.documentElement.scrollWidth,
+        fonts: body.fontFamily.split(',').map(name => name.trim().replace(/^"|"$/g, '')),
+        size: parseFloat(body.fontSize), line: parseFloat(body.lineHeight),
+        align: [body.textAlign, byline.textAlign], indent: [parseFloat(body.textIndent), parseFloat(byline.textIndent)],
+        roles: [...paper.children].map(p => p.className),
+        blankHeight: paper.querySelector('.doc-blank').getBoundingClientRect().height,
+      };
     });
-    assert.ok(Math.abs(layout[0] - (11906-3600)/15) < 0.1, `正文宽 ${layout[0]}`);
-    assert.ok(layout[1], `视口溢出 ${width}`); assert.ok(Math.abs(layout[2]-28*4/3)<0.1);
+    assert.ok(layout.fits, `视口溢出 ${width}`);
+    closePx(layout.contentWidth, px((11906 - 3600) / 20), '正文宽');
+    assert.deepEqual(layout.fonts, ['Calibri', 'Songti SC', 'SimSun', '宋体', 'serif']);
+    closePx(layout.size, px(14), '字号'); closePx(layout.line, px(31.2), '行高');
+    assert.deepEqual(layout.align, ['justify', 'right']);
+    closePx(layout.indent[0], px(28), '正文首行缩进'); assert.equal(layout.indent[1], 0);
+    assert.deepEqual(layout.roles, ['doc-body', 'doc-body', 'doc-blank', 'doc-byline']);
+    closePx(layout.blankHeight, px(31.2), '署名前空段高度');
   }
   await page.setViewportSize({width:1440,height:900});
   const doc = await download(page, f('exportDocxOnlyBtn')); assert.equal(doc.name, `${base}.docx`);

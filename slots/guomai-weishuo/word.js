@@ -6,7 +6,7 @@
   const Zip = commonJS ? require('./vendor/jszip.min.js') : globalThis.JSZip;
   const xmlHead = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
   const schemas = 'http://schemas.openxmlformats.org/';
-  const runProps = '<w:rPr><w:rFonts w:ascii="DengXian" w:hAnsi="DengXian" w:eastAsia="DengXian" w:cs="DengXian"/>' +
+  const runProps = '<w:rPr><w:rFonts w:hint="eastAsia" w:ascii="Calibri" w:hAnsi="Calibri" w:eastAsia="宋体" w:cs="Times New Roman"/>' +
     '<w:sz w:val="28"/><w:szCs w:val="28"/></w:rPr>';
 
   function escapeText(text) {
@@ -15,9 +15,9 @@
       .replace(/"/g, '&quot;').replace(/'/g, '&apos;');
   }
 
-  function paragraph(text, indent) {
-    const ind = indent ? '<w:ind w:firstLine="560" w:firstLineChars="200"/>' : '<w:ind w:firstLine="0"/>';
-    const pPr = `<w:pPr><w:spacing w:before="0" w:after="0"/>${ind}<w:jc w:val="left"/>${runProps}</w:pPr>`;
+  function paragraph(text, alignment) {
+    const ind = alignment === 'both' ? '<w:ind w:firstLine="560" w:firstLineChars="200"/>' : '<w:ind w:firstLine="0"/>';
+    const pPr = `<w:pPr><w:spacing w:before="0" w:after="0"/>${ind}<w:jc w:val="${alignment}"/>${runProps}</w:pPr>`;
     const content = text.split('\t').map(s => `<w:t xml:space="preserve">${escapeText(s)}</w:t>`).join('<w:tab/>');
     return `<w:p>${pPr}${text ? `<w:r>${runProps}${content}</w:r>` : ''}</w:p>`;
   }
@@ -26,10 +26,11 @@
     if (!Zip) throw new Error('本槽的 JSZip 未加载，无法导出。');
     const lines = s => s.split(/\r\n|\n|\r/);
     const document = xmlHead + `<w:document xmlns:w="${schemas}wordprocessingml/2006/main"><w:body>` +
-      lines(body).map(s => paragraph(s, true)).join('') + paragraph('', false) +
-      lines(byline).map(s => paragraph(s, false)).join('') +
+      lines(body).map(s => paragraph(s, 'both')).join('') + paragraph('', 'left') +
+      lines(byline).map(s => paragraph(s, 'right')).join('') +
       '<w:sectPr><w:pgSz w:w="11906" w:h="16838"/>' +
       '<w:pgMar w:top="1440" w:right="1800" w:bottom="1440" w:left="1800" w:header="851" w:footer="992" w:gutter="0"/>' +
+      '<w:cols w:space="425" w:num="1"/><w:docGrid w:type="lines" w:linePitch="312" w:charSpace="0"/>' +
       '</w:sectPr></w:body></w:document>';
 
     const zip = new Zip();
