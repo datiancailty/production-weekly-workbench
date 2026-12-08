@@ -214,9 +214,15 @@ browserCase('合成照片多选与拖放、A4 版心、下载与文件夹写入/
   await frame.evaluate(() => { window.showDirectoryPicker = () => { throw new DOMException('测试取消','AbortError'); }; });
   await f('exportFolderBtn').click(); assert.equal(await f('toast').textContent(),'已取消导出');
   // 选择器在无头环境中不可交互，改返回浏览器真实 OPFS 根句柄，检查写入结果。
-  await frame.evaluate(() => { window.showDirectoryPicker = () => navigator.storage.getDirectory(); });
+  await frame.evaluate(() => {
+    window.showDirectoryPicker = options => {
+      window.exportPickerOptions = options;
+      return navigator.storage.getDirectory();
+    };
+  });
   await f('topExportFolderBtn').click();
   await frame.waitForFunction(() => document.getElementById('toast').textContent.includes('已写入完整文件夹'));
+  assert.deepEqual(await frame.evaluate(() => window.exportPickerOptions), { id: 'guomai-weishuo-export', mode: 'readwrite' });
   const files = await frame.evaluate(async base => {
     const dir = await (await navigator.storage.getDirectory()).getDirectoryHandle(base);
     const names = []; for await (const name of dir.keys()) names.push(name);

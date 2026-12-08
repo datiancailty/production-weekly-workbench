@@ -299,7 +299,7 @@
       } else {
         // 文件夹选择必须保留点击带来的用户激活，先打开选择器，再异步打包。
         const parent = mode === 'folder' && typeof window.showDirectoryPicker === 'function'
-          ? await window.showDirectoryPicker({ mode: 'readwrite' }) : null;
+          ? await window.showDirectoryPicker({ id: 'guomai-weishuo-export', mode: 'readwrite' }) : null;
         const bundle = await word.buildBundle(base, list, body, byline);
         if (parent) { await word.writeFolder(parent, base, bundle); notify(`已写入完整文件夹：${base}/`); return; }
         download(`${base}.zip`, mode === 'folder' ? await word.buildOuterZip(base, bundle) : bundle.innerZip, 'application/zip');

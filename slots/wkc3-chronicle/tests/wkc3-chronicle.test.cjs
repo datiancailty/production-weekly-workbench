@@ -407,7 +407,7 @@ test('slot3 OOXML .docx export (DengXian, 2.15x spacing, standard margins) and .
   assert.ok(css.includes('font-size: 14pt') && css.includes('font-size: 12pt'));
 });
 
-test('workbench shell CSP, 4-slot iframe keep-alive, and v0.4.0 asset versions', () => {
+test('workbench shell CSP, 4-slot iframe keep-alive, v0.4.0 shell assets and v0.4.1 slot 4 iframe', () => {
   const rootDir = path.join(__dirname, '..', '..', '..');
   const rootHtml = fs.readFileSync(path.join(rootDir, 'index.html'), 'utf8');
   const shellJs = fs.readFileSync(path.join(rootDir, 'shell', 'shell.js'), 'utf8');
@@ -421,7 +421,7 @@ test('workbench shell CSP, 4-slot iframe keep-alive, and v0.4.0 asset versions',
   assert.ok(!rootHtml.includes('WKC3 大事记<span class="wb-tag">规划中</span>'));
   assert.ok(!rootHtml.includes('待定插槽<span class="wb-tag">规划中</span>'));
   assert.match(rootHtml, /<button\b[^>]*data-slot="guomai-weishuo"[^>]*>\s*<span\b[^>]*class="wb-live-dot"[^>]*><\/span>\s*国脉微说\s*<\/button>/);
-  assert.match(rootHtml, /<iframe\b[^>]*id="slotFrame-guomai-weishuo"[^>]*src="\.\/slots\/guomai-weishuo\/index\.html\?v=0\.4\.0"[^>]*>/);
+  assert.match(rootHtml, /<iframe\b[^>]*id="slotFrame-guomai-weishuo"[^>]*src="\.\/slots\/guomai-weishuo\/index\.html\?v=0\.4\.1"[^>]*>/);
   assert.match(shellJs, /'guomai-weishuo':\s*\{[^}]*\bactive:\s*true\b/);
   assert.ok(shellJs.includes("'wkc3-chronicle'") && shellJs.includes('active: true'));
 
