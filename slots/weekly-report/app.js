@@ -4,7 +4,6 @@ let imageData='';
 let importedSource=null;
 let timeOffsetHours=0;
 let bukharaTimeData=null;
-let fixedPrompt='';
 function el(id){return document.getElementById(id)}
 function autoGrowTextarea(ta){if(!ta.value){ta.style.height='';return;}if(!ta.offsetParent)return;ta.style.height='auto';ta.style.height=`${ta.scrollHeight+ta.offsetHeight-ta.clientHeight}px`;}
 function autoGrowAll(root=document){root.querySelectorAll('textarea.auto-grow-cell').forEach(autoGrowTextarea);}
@@ -19,7 +18,6 @@ function inputValues(container){return [...container.querySelectorAll('input')].
 
 const {requireActivePeriod,samePeriod,selectPeriod}=window.ReportBrowser;
 function updatePeriod(resetSign=true){
- fixedPrompt ||= el('promptText').value;
  return window.ReportBrowser.updatePeriod(resetSign);
 }
 function showPeriod(data,message=''){
@@ -200,7 +198,37 @@ function updateGen(){
 document.querySelectorAll('.gen-hours').forEach(i=>i.addEventListener('input',updateGen));
 
 el('unlockRates').addEventListener('click',e=>{const fields=[...document.querySelectorAll('.rate')],unlock=fields[0].disabled;fields.forEach(i=>i.disabled=!unlock);e.currentTarget.textContent=unlock?'✓ 完成修改':'✎ 手动修改';toast(unlock?'完好率已解锁，可手动修改':'已锁定当前完好率')});
-const imageInput=el('imageInput'),imagePreview=el('imagePreview'),uploadPlaceholder=el('uploadPlaceholder');imageInput.addEventListener('change',()=>{const file=imageInput.files[0];if(!file)return;if(!/^image\/(png|jpeg)$/.test(file.type)){imageInput.value='';toast('请选择 PNG 或 JPEG 图片');return}if(file.size>8*1024*1024){imageInput.value='';toast('图片请控制在 8MB 以内');return}const reader=new FileReader();reader.onload=()=>{if(imageInput.files[0]!==file)return;imageData=reader.result;imagePreview.src=imageData;imagePreview.style.display='block';uploadPlaceholder.style.display='none';toast('图片已加入本机预览')};reader.onerror=()=>toast('图片读取失败');reader.readAsDataURL(file)});
+const imageInput=el('imageInput'),imagePreview=el('imagePreview'),uploadZone=el('uploadZone');
+let pendingReader=null,dragDepth=0;
+function setImage(url){
+ pendingReader=null;
+ imageInput.value='';imageData=url;
+ if(url)imagePreview.src=url;else imagePreview.removeAttribute('src');
+ imagePreview.style.display=url?'block':'none';
+ el('uploadPlaceholder').style.display=url?'none':'';
+}
+function readPhoto(files){
+ if(files.length!==1)return toast('请一次选择 1 张现场照片');
+ const file=files[0];
+ if(!/^image\/(png|jpeg)$/.test(file.type))return toast('请选择 PNG 或 JPEG 图片');
+ if(file.size>8*1024*1024)return toast('图片请控制在 8MB 以内');
+ const reader=new FileReader();
+ pendingReader=reader;
+ reader.onload=()=>{
+  if(pendingReader!==reader)return;
+  setImage(reader.result);toast('图片已加入本机预览');
+ };
+ reader.onerror=()=>{if(pendingReader===reader){pendingReader=null;toast('图片读取失败')}};
+ reader.readAsDataURL(file);
+}
+imageInput.addEventListener('change',()=>{if(imageInput.files.length)readPhoto(imageInput.files);imageInput.value=''});
+uploadZone.addEventListener('dragenter',e=>{e.preventDefault();dragDepth++;uploadZone.classList.add('drag-over')});
+uploadZone.addEventListener('dragover',e=>{e.preventDefault();uploadZone.classList.add('drag-over')});
+uploadZone.addEventListener('dragleave',e=>{e.preventDefault();if(--dragDepth<=0){dragDepth=0;uploadZone.classList.remove('drag-over')}});
+uploadZone.addEventListener('drop',e=>{
+ e.preventDefault();dragDepth=0;uploadZone.classList.remove('drag-over');readPhoto(e.dataTransfer.files);
+});
+for(const type of ['dragover','drop'])window.addEventListener(type,e=>e.preventDefault());
 
 document.querySelectorAll('.subtabs button').forEach((b,index)=>b.addEventListener('click',()=>{document.querySelectorAll('.subtabs button').forEach(x=>x.classList.remove('active'));b.classList.add('active');const targets=['leakCard','drainCard','coordinationCard'];el(targets[index]).scrollIntoView({behavior:'smooth',block:'start'})}));
 
@@ -219,17 +247,17 @@ function collectData(){
  compressors:collectCompressorRows(),compressor_calculation:collectCompressorCalculation(),time_offset:bukharaTimeData,normal_stops:collectNormalStops(),compressor_fault:{station:el('compressorFaultStation').value.trim(),unit:cfSelect.value,datetime:cfInputs[0].value,reason:cfInputs[1].value,result:cfInputs[2].value,remark:cfInputs[3].value},
  leak_total_override:el('leakTotalMode').value==='manual'?Array.from({length:6},(_,i)=>el('leakTotal'+i).value):undefined,leak_found:el('leakFound').value,leak_done:el('leakDone').value,leak_pending:el('leakPending').value,leak_detail:{date:leakInputs[0].value,status:leakInputs[1].value,result:leakInputs[2].value},leak_week_found:leakInputs[3].value,leak_week_done:leakInputs[4].value,leak_month_found:leakInputs[5].value,leak_month_done:leakInputs[6].value,leak_year_found:leakInputs[7].value,leak_year_done:leakInputs[8].value,
  drain_count:el('drainCount').value,drain_detail:{station:el('drainStation1').value.trim(),segment:el('drainSegment').value,date:el('drainDate').value,description:el('drainDescription').value},drain_detail2:{station:el('drainStation2Manual').value.trim(),segment:el('drainSegment2').value,date:el('drainDate2').value,description:el('drainDescription2').value},drain_week_liquid:el('drainWeekLiquid').value,drain_month_liquid:el('drainMonthLiquid').value,drain_year_liquid:el('drainYearLiquid').value,drain_history_liquid:el('drainHistoryLiquid').value,drain_week_dust:el('drainWeekDust').value,drain_month_dust:el('drainMonthDust').value,drain_year_dust:el('drainYearDust').value,drain_history_dust:el('drainHistoryDust').value,coordination_station:el('coordinationStation').value.trim(),coordination:el('coordination').value,
- air_a:el('airA').value,air_b:el('airB').value,air_calculation:collectAirCalculation(),generators:collectGeneratorRows(),generator_calculation:collectGeneratorCalculation(),generator_faults:collectGeneratorFaults(),temp_high:el('tempHigh').value,temp_low:el('tempLow').value,rates:[...document.querySelectorAll('.rate')].map(x=>num(x.value)),legacy_problem:el('legacyProblem').value,raw_work_text:el('rawWorkText').value,work_text:['一、例会纪要相关工作执行情况：',el('meetingWork').value.trim(),'二、各专业重点工作完成情况：',professionalWork(el('workText').value)].filter(Boolean).join('\n'),next_work:window.ReportBrowser.withTraining(el('nextWork').value),image_data:imageData,image_caption:el('imageCaption').value,import_source:importedSource};
+ air_a:el('airA').value,air_b:el('airB').value,air_calculation:collectAirCalculation(),generators:collectGeneratorRows(),generator_calculation:collectGeneratorCalculation(),generator_faults:collectGeneratorFaults(),temp_high:el('tempHigh').value,temp_low:el('tempLow').value,rates:[...document.querySelectorAll('.rate')].map(x=>num(x.value)),legacy_problem:el('legacyProblem').value,raw_work_text:el('rawWorkText').value,work_text:['一、例会纪要相关工作执行情况：',window.ReportBrowser.numberWork(el('meetingWork').value),'二、各专业重点工作完成情况：',window.ReportBrowser.numberWork(el('workText').value)].filter(Boolean).join('\n'),next_work:window.ReportBrowser.withTraining(el('nextWork').value),image_data:imageData,image_caption:el('imageCaption').value,import_source:importedSource};
 }
 
 
-el('clearWork').addEventListener('click',()=>{el('rawWorkText').value='';el('workText').value='';renderPreviews()});function deriveNextWork(){
+el('clearWork').addEventListener('click',()=>{resetWorkClipboard();el('rawWorkText').value='';el('workText').value='';renderPreviews()});
+function deriveNextWork(){
  const source=([el('meetingWork').value.trim()==='1、本周无更新。'?'':el('meetingWork').value.trim(),el('workText').value.trim()].filter(Boolean).join('\n')||el('rawWorkText').value.trim());
  if(!source){toast('请先填写本周原始记录或整理后正文');return}
  const latest=new Map();
- const cleanLine=line=>line.replace(/^\s*(?:\d+|[一二三四五六七八九十]+)[、.．)）]\s*/,'').replace(/^\s*[①②③④⑤⑥⑦⑧⑨⑩]\s*/,'').trim();
- const taskKey=line=>{const s=cleanLine(line).replace(/^(继续|例行|按计划|组织员工开展)\s*/,'');const groups=[['corrosion','腐蚀明显的钢结构'],['aircool-bearing','空冷器电机轴承'],['support-base','管道支撑'],['pump-design','消防泵改造'],['cable-cover','电缆桥架盖板'],['explosion-box','防爆接线'],['tail-gas','尾气温度'],['air-condition','空调'],['village-water','生活水处理系统'],['training','新入职员工']];const hit=groups.find(([key,word])=>s.includes(word));return hit?hit[0]:s.replace(/[，,；;：:].*?(已完成|未完成|待[^。；]*)[。；;]?\s*$/,'').replace(/[。；;]$/,'').trim()};
- source.split(/\r?\n/).map(cleanLine).filter(line=>line&&line.length>4&&!/^一、|^二、|^三、|^无[。；;]?$/.test(line)).forEach(line=>{
+ const taskKey=line=>{const s=line.replace(/^(继续|例行|按计划|组织员工开展)\s*/,'');const groups=[['corrosion','腐蚀明显的钢结构'],['aircool-bearing','空冷器电机轴承'],['support-base','管道支撑'],['pump-design','消防泵改造'],['cable-cover','电缆桥架盖板'],['explosion-box','防爆接线'],['tail-gas','尾气温度'],['air-condition','空调'],['village-water','生活水处理系统'],['training','新入职员工']];const hit=groups.find(([key,word])=>s.includes(word));return hit?hit[0]:s.replace(/[，,；;：:].*?(已完成|未完成|待[^。；]*)[。；;]?\s*$/,'').replace(/[。；;]$/,'').trim()};
+ window.ReportBrowser.workLines(source).filter(line=>line.length>4).forEach(line=>{
   const completed=/(已完成|恢复正常|无异常|已提交|已完成。)/.test(line);
   const unfinished=/(未完成|待明日|待申请|待整改|继续)/.test(line)&&!completed;
   if(completed||unfinished)latest.set(taskKey(line),{line,unfinished});
@@ -237,21 +265,49 @@ el('clearWork').addEventListener('click',()=>{el('rawWorkText').value='';el('wor
  const candidates=[...latest.values()].filter(x=>x.unfinished).map(x=>x.line.replace(/[，,]\s*(未完成|待明日.*?)[。；;]?$/,'。').replace(/。+$/,'。'));
  const order=['压缩机','空压机','发电机','消防泵','自用气','排污','防腐','电缆','倒班村','空调','生活水','培训','会议'];
  candidates.sort((a,b)=>{const rank=x=>{const i=order.findIndex(k=>x.includes(k));return i<0?99:i};return rank(a)-rank(b)});
- const training='继续对新入职员工按计划进行培训。';
- const withoutTraining=candidates.filter(x=>!x.includes('新入职员工')&&!x.includes('培训'));
- withoutTraining.push(training);
- el('nextWork').value=window.ReportBrowser.withTraining([...new Set(withoutTraining)].join('\n'));renderPreviews();toast(`已生成${withoutTraining.length}项下周安排，请人工核对`)
+ const plan=window.ReportBrowser.withTraining(candidates.join('\n'));
+ el('nextWork').value=plan;renderPreviews();toast(`已生成${plan.split('\n').length}项下周安排，请人工核对`)
 }
 el('deriveNextWork').addEventListener('click',deriveNextWork);
 el('clearNextWork').addEventListener('click',()=>{el('nextWork').value=window.ReportBrowser.withTraining('');renderPreviews()});
-function copyTextNow(text){const area=document.createElement('textarea');area.value=text;area.setAttribute('readonly','');area.style.cssText='position:fixed;left:-9999px;top:0;opacity:0';document.body.appendChild(area);area.focus();area.select();area.setSelectionRange(0,area.value.length);let copied=false;try{copied=document.execCommand('copy')}finally{area.remove()}return copied}
-function professionalWork(text){return text.trim().replace(/^(?:#{1,6}[ \t]*)?二、各专业重点工作完成情况[：:]?\s*/, '')}
-function completeWorkPrompt(raw){return `${(fixedPrompt||el('promptText').value).trim()}\n\n以下是待筛选整理的原始记录：\n${raw.trim()}`}
+function copyTextNow(text){
+ const area=document.createElement('textarea');area.value=text;area.readOnly=true;
+ area.style.cssText='position:fixed;left:-9999px;top:0;opacity:0';document.body.appendChild(area);
+ area.focus();area.select();
+ try{return document.execCommand('copy')}
+ catch{return false} // 部分浏览器禁用旧接口，改用异步剪贴板或手动复制。
+ finally{area.remove()}
+}
+function completeWorkPrompt(raw){return `${el('promptText').value.trim()}\n\n以下是待筛选整理的原始记录：\n${raw.trim()}`}
 let workClipboardGeneration=0;
 const copyWorkLabel='复制完整内容并打开免费网页版';
-function resetWorkClipboard(){workClipboardGeneration++;el('promptText').value=fixedPrompt;el('freeWebBtn').textContent=copyWorkLabel;}
-el('freeWebBtn').addEventListener('click',e=>{const text=el('rawWorkText').value.trim();if(!text){toast('请先把杂乱记录粘贴到“原始杂乱记录”');return}if(!window.confirm('ChatGPT 在外部网站。只有确认记录可以对外发送时，才继续并手动提交。是否复制整理提示与原始记录？'))return;const payload=completeWorkPrompt(text),btn=e.currentTarget,generation=workClipboardGeneration;btn.textContent='正在复制完整内容…';if(copyTextNow(payload)){window.open('https://chatgpt.com/','_blank','noopener,noreferrer');toast('Prompt＋原始记录已复制，请在免费网页版直接粘贴发送');btn.textContent='复制完整内容并打开免费网页版';return}Promise.resolve().then(()=>{if(generation===workClipboardGeneration)return navigator.clipboard.writeText(payload)}).then(()=>{if(generation!==workClipboardGeneration)return;window.open('https://chatgpt.com/','_blank','noopener,noreferrer');toast('Prompt＋原始记录已复制，请直接粘贴发送')}).catch(()=>{if(generation!==workClipboardGeneration)return;el('promptText').value=payload;el('promptText').closest('details').open=true;el('promptText').focus();el('promptText').select();toast('自动复制被浏览器拦截，完整内容已选中，请按⌘C')}).finally(()=>{if(generation===workClipboardGeneration)btn.textContent=copyWorkLabel})});
-el('pasteAiResult').addEventListener('click',async()=>{const generation=workClipboardGeneration;try{const text=await navigator.clipboard.readText();if(generation!==workClipboardGeneration)return;if(!text.trim())throw new Error('剪贴板没有文字');el('workText').value=professionalWork(text);renderPreviews();toast('网页版整理结果已粘贴，请人工复核')}catch(err){if(generation===workClipboardGeneration)toast('无法读取剪贴板：'+err.message)}});
+function resetWorkClipboard(){
+ workClipboardGeneration++;
+ el('workCopyFallback').value='';el('workCopyFallback').hidden=true;
+ el('freeWebBtn').textContent=copyWorkLabel;
+}
+for(const id of ['rawWorkText','promptText'])el(id).addEventListener('input',resetWorkClipboard);
+el('resetPromptDefaultBtn').addEventListener('click',resetWorkClipboard);
+el('freeWebBtn').addEventListener('click',async()=>{
+ const text=el('rawWorkText').value.trim();
+ if(!text)return toast('请先把杂乱记录粘贴到“原始杂乱记录”');
+ if(!el('promptText').value.trim())return toast('Prompt 模板不能为空');
+ if(!window.confirm('ChatGPT 在外部网站。只有确认记录可以对外发送时，才继续并手动提交。是否复制整理提示与原始记录？'))return;
+ resetWorkClipboard();
+ const payload=completeWorkPrompt(text),generation=workClipboardGeneration;
+ el('freeWebBtn').textContent='正在复制完整内容…';
+ try{
+  if(!copyTextNow(payload))await navigator.clipboard.writeText(payload);
+ }catch{
+  if(generation!==workClipboardGeneration)return;
+  // 业务记录只进入临时复制区，不写回可同步的模板。
+  const fallback=el('workCopyFallback');fallback.value=payload;fallback.hidden=false;fallback.focus();fallback.select();
+  return toast('自动复制被浏览器拦截，完整内容已选中，请手动复制');
+ }finally{if(generation===workClipboardGeneration)el('freeWebBtn').textContent=copyWorkLabel}
+ if(generation!==workClipboardGeneration)return;
+ window.open('https://chatgpt.com/','_blank','noopener,noreferrer');toast('Prompt＋原始记录已复制，请在免费网页版直接粘贴发送');
+});
+el('pasteAiResult').addEventListener('click',async()=>{const generation=workClipboardGeneration;try{const text=await navigator.clipboard.readText();if(generation!==workClipboardGeneration)return;if(!text.trim())throw new Error('剪贴板没有文字');el('workText').value=window.ReportBrowser.numberWork(text);renderPreviews();toast('网页版整理结果已粘贴，请人工复核')}catch(err){if(generation===workClipboardGeneration)toast('无法读取剪贴板：'+err.message)}});
 
 let previousImportEdit=0;
 document.querySelector('main').addEventListener('input',e=>{if(e.target.type!=='file')previousImportEdit++});
@@ -371,7 +427,7 @@ function startPeriod(target){
   if(field.tagName==='SELECT')field.selectedIndex=Math.max(0,[...field.options].findIndex(option=>option.defaultSelected));
   else field.value=field.type==='file'?'':field.defaultValue;
  });
- el('promptText').value=fixedPrompt;
+ window.ReportBrowser.loadPrompt();
  el('nextWork').value=window.ReportBrowser.withTraining('');
  document.querySelectorAll('.rate').forEach(field=>field.disabled=true);
  el('unlockRates').textContent='✎ 手动修改';
@@ -380,7 +436,7 @@ function startPeriod(target){
  document.querySelectorAll('#leakCard input[data-manual-override]').forEach(i=>delete i.dataset.manualOverride);
  updateLeakLinkStatus();
  restoreRuntimeDerivedRows([]);
- imageData='';imagePreview.removeAttribute('src');imagePreview.style.display='none';uploadPlaceholder.style.display='';
+ setImage('');
  bukharaTimeData=null;selectPeriod(target);updatePeriod();syncStatusSelectStates();autoGrowAll();checkCompressors();updateGen();renderPreviews();showPage('basic');
  toast(`已新建 ${target.year} 年第 ${target.issue} 期，未带入原周报内容`);
 }
@@ -418,14 +474,14 @@ function leakPreview(d){
  return reportTable([
   reportRow([...headers,['周累计',2],['月累计',2],[`${d.year}年累计`,2]],'th'),
   reportRow(['发现漏点','处理漏点','发现漏点','处理漏点','发现漏点','处理漏点'],'th'),
-  reportRow([1,d.leak_detail.date,d.leak_detail.status,d.leak_detail.result,...counts]),
+  reportRow([1,window.ReportWord.reportDate(d.leak_detail.date),d.leak_detail.status,d.leak_detail.result,...counts]),
   reportRow([['合计',4],...(d.leak_total_override??counts)])
  ],'leak-preview');
 }
 function drainPreview(d){
  const station=wordStation(d.station), detail=d.drain_detail;
  const measures=(key,label,unit)=>['week','month','year','history'].map((period,i)=>window.ReportWord.drainMeasure(d[`drain_${period}_${key}`],i?label:'',unit));
- const detailRow=(item,i)=>reportRow([i,item.segment,item.station,item.date,item.description]);
+ const detailRow=(item,i)=>reportRow([i,item.segment,item.station,window.ReportWord.reportDate(item.date),item.description]);
  return reportTable([reportRow(['序号','管 段','场站','作业日期','作业位置及描述'],'th'),detailRow(detail,1),detailRow(d.drain_detail2,2)],'drain-preview')+
  reportTable([reportRow([['全线排污量统计，液体m³、粉尘kg',5]],'th'),reportRow(['管 段','本周','本月','本年','历年'],'th'),reportRow([[station,1,2],...measures('liquid','液体','m³')]),reportRow(measures('dust','粉尘','kg'))],'drain-period-table');
 }
@@ -538,7 +594,7 @@ function renderPreviews(){
 
  const fault=d.compressor_fault;
  const hasFault=[fault.station,fault.unit,fault.datetime,fault.reason,fault.result,fault.remark].some(text=>String(text??'').trim()!=='');
- const faultRow=hasFault?[fault.station,fault.unit?window.ReportBrowser.unit(fault.unit):'',fault.datetime,fault.reason,fault.result,fault.remark]:Array(6).fill('');
+ const faultRow=hasFault?[fault.station,fault.unit?window.ReportBrowser.unit(fault.unit):'',window.ReportWord.faultDateTime(fault.datetime),fault.reason,fault.result,fault.remark]:Array(6).fill('');
  body('preview-1').innerHTML+=`<h4>正常启停机统计表</h4>${normalStopPreview(d.normal_stops,d.compressors.map(x=>x.unit))}<h4>压缩机故障停机统计表</h4>${reportTable([reportRow(['站场','机组','日期/时间','故障停机原因','处理办法及结果','备注'],'th'),reportRow(faultRow)],'compressor-fault-preview')}`;
  body('preview-2').innerHTML=`<p>本周发现漏点${esc(window.ReportWord.rounded(d.leak_found))}处，处理完成${esc(window.ReportWord.rounded(d.leak_done))}处，待处理${esc(window.ReportWord.rounded(d.leak_pending))}处。</p>${leakPreview(d)}<h4>排污情况</h4><p>本周${esc(stLabel)}进行排污作业${esc(window.ReportWord.rounded(d.drain_count))}次。</p>${drainPreview(d)}`;
  el('drainSentenceStation').textContent=stLabel;
@@ -550,7 +606,7 @@ function renderPreviews(){
  body('preview-3').innerHTML=tableHtml(['站场','需要协调解决的问题'],[[d.coordination_station,d.coordination]]);
  body('preview-4').innerHTML=tableHtml(['站场','空压机运行时间'],[[stLabel,`空压机A机累计运行${roundOrBlank(d.air_a)}小时；\n空压机B机累计运行${roundOrBlank(d.air_b)}小时；`]]);
  body('preview-5').innerHTML=`<h4>燃气发电机组运行情况统计表</h4>${generatorPreviewTable(d)}`;
- const generatorFaults=Object.entries(d.generator_faults).map(([unit,x])=>[stLabel,unit,x.datetime,x.reason,x.result,x.remark]);
+ const generatorFaults=Object.entries(d.generator_faults).map(([unit,x])=>[stLabel,unit,window.ReportWord.faultDateTime(x.datetime),x.reason,x.result,x.remark]);
  body('preview-5').innerHTML+=`<h4>发电机故障停机统计表</h4>${tableHtml(['站场','机组','日期/时间','故障停机原因','处理办法及结果','备注'],generatorFaults)}`;
  const ground=window.ReportWord.temperature(d.temp_high,d.temp_low);
  el('temperatureError').textContent=ground.error;
@@ -564,7 +620,7 @@ function renderPreviews(){
 document.querySelector('.content').addEventListener('input',e=>{if(e.target.matches('textarea.auto-grow-cell'))autoGrowTextarea(e.target);renderPreviews();});document.querySelector('.content').addEventListener('change',renderPreviews);
 window.addEventListener('resize',()=>{const active=document.querySelector('.page.active');if(active)autoGrowAll(active);});
 
-window.ReportBrowser.init({renderPreviews, onRestore:(...args)=>{restoreDraftState(...args);syncStatusSelectStates();autoGrowAll();}, onImage:url=>{imageInput.value='';imageData=url;imagePreview.src=url;imagePreview.style.display=url?'block':'none';uploadPlaceholder.style.display=url?'none':'';}, updatePeriod, showPeriod, syncPeriodTime, confirmPeriodReset, startPeriod, refreshTimeOffset, toast});
+window.ReportBrowser.init({renderPreviews, onRestore:(...args)=>{restoreDraftState(...args);syncStatusSelectStates();autoGrowAll();}, onImage:setImage, updatePeriod, showPeriod, syncPeriodTime, confirmPeriodReset, startPeriod, refreshTimeOffset, toast});
 syncStatusSelectStates();updateLeakLinkStatus();autoGrowAll();
 
 for(const field of document.querySelectorAll('.stop-date'))field.addEventListener('change',()=>{const date=window.ReportWord.stopDate(field.value);if(date)field.value=date;});

@@ -407,14 +407,14 @@ test('slot3 OOXML .docx export (DengXian, 2.15x spacing, standard margins) and .
   assert.ok(css.includes('font-size: 14pt') && css.includes('font-size: 12pt'));
 });
 
-test('workbench shell CSP, 4-slot iframe keep-alive, v0.4.0 shell assets and v0.4.1 slot 4 iframe', () => {
+test('workbench shell CSP, 4-slot iframe keep-alive, v0.4.4 shell assets and v0.4.3 slot 4 iframe', () => {
   const rootDir = path.join(__dirname, '..', '..', '..');
   const rootHtml = fs.readFileSync(path.join(rootDir, 'index.html'), 'utf8');
   const shellJs = fs.readFileSync(path.join(rootDir, 'shell', 'shell.js'), 'utf8');
   const slot3Html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
 
   assert.ok(rootHtml.includes("connect-src 'none'"), 'root index.html must keep connect-src none');
-  assert.ok(rootHtml.includes('href="./shell/shell.css?v=0.4.0"') && rootHtml.includes('src="./shell/shell.js?v=0.4.0"'));
+  assert.ok(rootHtml.includes('href="./shell/shell.css?v=0.4.4"') && rootHtml.includes('src="./shell/shell.js?v=0.4.4"'));
   assert.ok(rootHtml.includes('id="slotFrame-weekly-report"'));
   assert.ok(rootHtml.includes('id="slotFrame-qhse-monthly"'));
   assert.ok(rootHtml.includes('id="slotFrame-wkc3-chronicle"'));

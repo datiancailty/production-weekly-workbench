@@ -3,10 +3,10 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="referrer" content="no-referrer" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src data: blob:; connect-src 'none'; object-src 'none'; form-action 'none'; base-uri 'none'; worker-src 'none'" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src data: blob:; connect-src https://api.github.com; object-src 'none'; form-action 'none'; base-uri 'none'; worker-src 'none'" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>站场生产运行周报助手 · 网页版</title>
-  <link rel="stylesheet" href="styles.css?v=0.2.0" />
+  <link rel="stylesheet" href="styles.css?v=0.4.4" />
 </head>
 <body>
   <div class="prototype-badge">网页版 · 文件不上传</div>
@@ -200,10 +200,33 @@
 
         <section class="page" id="page-work">
           <div class="section-intro"><div><span class="eyebrow">第 9–10 部分</span><h2>本周工作、下周安排与图片</h2><p>按 Word 模板中的两个分组填写本周工作，最后添加现场照片及说明。</p></div></div>
-          <article class="card work-card paste-work"><div class="card-head"><div><h3>9　本周重点完成工作</h3><p>第一部分手动填写，第二部分可用 GPT 辅助整理</p></div><div class="quick-actions"><button class="btn secondary small" id="freeWebBtn">复制完整内容并打开免费网页版</button><button class="skip-btn" id="pasteAiResult">粘贴网页版结果</button><button class="skip-btn" id="clearWork">清空第二部分</button></div></div><label>一、例会纪要相关工作执行情况：<textarea id="meetingWork">1、本周无更新。</textarea></label><h4>二、各专业重点工作完成情况：</h4><div class="ai-privacy"><b>使用方式：</b><span id="aiStatus">按钮会一次复制“下方完整Prompt＋你的原始记录”，无需再手动拼接。</span></div><details class="prompt-panel"><summary>查看网页实际使用的完整 Prompt</summary><label>固定整理要求<textarea id="promptText" class="prompt-text" readonly></textarea></label><small>点击上方按钮时，会在这段要求后自动附上“以下是待筛选整理的原始记录”以及你粘贴的全部文字。</small></details><label>原始杂乱记录<textarea id="rawWorkText" class="work-big-text" placeholder="把聊天、通知和工作记录全部粘贴到这里。此框不会直接进入Word。"></textarea></label><label>整理后输出正文<textarea id="workText" class="work-big-text"></textarea></label><div class="format-guide"><b>推荐格式</b><code>关于xxx工作：站场已/按要求xxxx。</code><code>完成xxx。 / 处理xxx问题，xxxx。</code></div></article>
+          <article class="card work-card paste-work"><div class="card-head"><div><h3>9　本周重点完成工作</h3><p>第一部分手动填写，第二部分可用 GPT 辅助整理</p></div><div class="quick-actions"><button class="btn secondary small" id="freeWebBtn">复制完整内容并打开免费网页版</button><button class="skip-btn" id="pasteAiResult">粘贴网页版结果</button><button class="skip-btn" id="clearWork">清空第二部分</button></div></div><label>一、例会纪要相关工作执行情况：<textarea id="meetingWork">1、本周无更新。</textarea></label><h4>二、各专业重点工作完成情况：</h4><div class="ai-privacy"><b>使用方式：</b><span id="aiStatus">按钮会一次复制“下方完整Prompt＋你的原始记录”，无需再手动拼接。</span></div>
+            <details class="prompt-panel">
+              <summary>查看与管理本模块完整 Prompt</summary>
+              <div class="quick-actions">
+                <button type="button" class="btn secondary small" id="togglePromptEditBtn">✎ 解锁编辑</button>
+                <button type="button" class="btn secondary small" id="savePromptLocalBtn">✓ 保存到本机</button>
+                <button type="button" class="btn secondary small" id="syncPromptGithubBtn">同步到 GitHub</button>
+                <button type="button" class="skip-btn" id="resetPromptDefaultBtn">恢复默认</button>
+                <span id="promptStatusBadge" class="status">默认模板</span>
+              </div>
+              <label>固定整理要求<textarea id="promptText" class="prompt-text" readonly></textarea></label>
+              <small>复制时会在模板后附上原始记录；同步只发送模板，请勿在模板中填写业务数据。</small>
+              <details class="github-sync-panel">
+                <summary>GitHub 同步设置（仅同步模板文件，不传业务数据）</summary>
+                <div class="quick-actions">
+                  <input type="password" id="githubPatInput" aria-label="GitHub Personal Access Token" autocomplete="off" placeholder="GitHub Personal Access Token（仅存本机）">
+                  <button type="button" class="btn secondary small" id="saveGithubPatBtn">保存 Token</button>
+                  <button type="button" class="skip-btn" id="clearGithubPatBtn">清除 Token</button>
+                </div>
+                <small id="githubPatStatus"></small>
+              </details>
+            </details>
+            <textarea id="workCopyFallback" class="prompt-text" aria-label="待手动复制的模板与原始记录" readonly hidden></textarea>
+            <label>原始杂乱记录<textarea id="rawWorkText" class="work-big-text" placeholder="把聊天、通知和工作记录全部粘贴到这里。此框不会直接进入Word。"></textarea></label><label>整理后输出正文<textarea id="workText" class="work-big-text"></textarea></label><div class="format-guide"><b>推荐格式</b><code>关于xxx工作：站场已/按要求xxxx。</code><code>完成xxx。 / 处理xxx问题，xxxx。</code></div></article>
           <div class="grid two">
             <article class="card"><div class="card-head"><div><h3>10　下周重点工作安排</h3><p>优先读取本周未完成、待整改和继续推进事项；每期固定保留培训安排。</p></div><div class="quick-actions"><button class="btn secondary small" id="deriveNextWork">从本周未完成事项生成</button><button class="skip-btn" id="clearNextWork">清空</button></div></div><textarea id="nextWork" class="work-big-text next"></textarea><small class="helper">自动生成后请人工核对；程序不会把已经明确完成的事项继续带入下周。</small></article>
-            <article class="card attachment-card"><div class="card-head"><div><h3>现场图片与正文说明</h3><p>支持选择 1 张照片并填写说明</p></div></div><label class="upload-zone" id="uploadZone"><input id="imageInput" type="file" accept="image/jpeg,image/png"><div id="uploadPlaceholder"><span>＋</span><b>点击选择现场照片</b><small>JPG / PNG，建议横向图片</small></div><img id="imagePreview" alt="预览"></label><label>图片正文说明<textarea id="imageCaption" placeholder="请输入与图片对应的情况说明"></textarea></label></article>
+            <article class="card attachment-card"><div class="card-head"><div><h3>现场图片与正文说明</h3><p>支持选择 1 张照片并填写说明</p></div></div><label class="upload-zone" id="uploadZone"><input id="imageInput" type="file" accept="image/jpeg,image/png"><div id="uploadPlaceholder"><span>＋</span><b>点击选择或拖入现场照片</b><small>单张 PNG / JPEG，不超过 8 MB</small></div><img id="imagePreview" alt="预览"></label><label>图片正文说明<textarea id="imageCaption" placeholder="请输入与图片对应的情况说明"></textarea></label></article>
           </div>
           <div class="next-bar final"><span><b>全部内容填写完成后</b><small>可预览生成后的 Word 排版，并检查空白项与累计时间。</small></span><button class="btn primary" id="bottomPreview">预览整份周报 →</button></div>
         </section>
@@ -212,11 +235,12 @@
   </div>
 
   <div class="toast" id="toast"></div>
-  <script src="vendor/jszip.min.js?v=3.10.1"></script>
-  <script src="default-template.js?v=web-6"></script>
-  <script src="browser.js?v=v1.6.4"></script>
-  <script src="legacy.js?v=web-11"></script>
-  <script src="word.js?v=v1.6.4"></script>
-  <script src="app.js?v=v1.6.4"></script>
+  <script src="vendor/jszip.min.js?v=0.4.4"></script>
+  <script src="default-template.js?v=0.4.4"></script>
+  <script src="prompts.js?v=0.4.4"></script>
+  <script src="browser.js?v=0.4.4"></script>
+  <script src="legacy.js?v=0.4.4"></script>
+  <script src="word.js?v=0.4.4"></script>
+  <script src="app.js?v=0.4.4"></script>
 </body>
 </html>

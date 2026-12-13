@@ -35,6 +35,10 @@ function browserTest(name, exercise) {
     try {
       const errors = [];
       page.on('pageerror', error => errors.push(error.message));
+      await page.route('https://**/*', route => {
+        errors.push(`Unexpected external request: ${route.request().url()}`);
+        return route.abort();
+      });
       page.setDefaultTimeout(1800);
       await page.clock.setFixedTime(new Date('2026-08-22T06:00:00Z'));
       await page.goto(url);
@@ -194,23 +198,217 @@ browserTest('Word download and notification share the fixed prefix and current p
     assert.ok(await page.getByText(`已生成 ${expected}`,{exact:true}).isVisible());
   }
 });
-browserTest('section nine keeps manually edited meeting notes separate from GPT and exports both headings', async page => {
+browserTest('date previews format both drain rows, leak and every fault without changing input or draft values', async page => {
+  const raw = ['2026-08-01','2026-08-02','2026-08-03','2026-08-04T01:03',
+    '2026-08-05T00:00','2026-08-06T18:00','2026-08-07T22:10','2026-08-08T23:59'];
+  const dates = page.locator('#leakCard input[type=date], #drainDate, #drainDate2, #compressorFaultCard input[type=datetime-local], #generatorFaultCard input[type=datetime-local]');
+  const read = () => page.evaluate(() => {
+    const d = collectData();
+    const texts = selector => [...document.querySelectorAll(selector)].map(td => td.textContent);
+    return {
+      raw: [d.leak_detail.date, d.drain_detail.date, d.drain_detail2.date, d.compressor_fault.datetime,
+        ...Object.values(d.generator_faults).map(f => f.datetime)],
+      preview: [document.querySelector('.leak-preview td:nth-child(2)').textContent,
+        ...texts('.drain-preview td:nth-child(4)'), ...texts('.compressor-fault-preview td:nth-child(3)'),
+        ...texts('#preview-5 .output-table:not(.generator-preview) td:nth-child(3)')]
+    };
+  });
+  assert.deepEqual((await read()).preview, Array(8).fill(''));
+  await dates.evaluateAll((fields, values) => {
+    const ordered = [...fields.filter(f => f.type === 'date'), ...fields.filter(f => f.type === 'datetime-local')];
+    ordered.forEach((field, i) => field.value = values[i]);
+    ordered.at(-1).dispatchEvent(new Event('input', {bubbles: true}));
+  }, raw);
+  assert.deepEqual(await read(), {raw, preview: raw.map(value => value.replaceAll('-', '.').replace('T', ' '))});
+  const download = page.waitForEvent('download');
+  await page.evaluate(() => ReportBrowser.saveDraft(''));
+  const draft = JSON.parse(await readFile(await (await download).path(), 'utf8'));
+  for (const value of raw) assert.ok(Object.values(draft.values).includes(value), value);
+});
+
+browserTest('sections nine and ten renumber independently and match the Word paragraphs', async page => {
   assert.equal(await page.locator('#meetingWork').inputValue(), '1、本周无更新。');
   assert.match(await page.locator('#promptText').inputValue(), /不整理例会纪要/);
-  await page.locator('#meetingWork').evaluate(el => { el.value = '1、手填测试。'; el.dispatchEvent(new Event('input', {bubbles:true})); });
-  await page.locator('#workText').evaluate(el => { el.value = '二、各专业重点工作完成情况：\n1、专业测试。'; el.dispatchEvent(new Event('input', {bubbles:true})); });
-  const expected = '一、例会纪要相关工作执行情况：\n1、手填测试。\n二、各专业重点工作完成情况：\n1、专业测试。';
-  assert.equal(await page.locator('#preview-9 tbody td').nth(1).textContent(), expected);
+  const training = '继续对新入职员工按计划进行培训。';
+  await nav(page, 'work');
+  await page.locator('#meetingWork').fill('一、例会纪要相关工作执行情况：\n  5、1.（1）1) 手填测试。\n\n二、各专业重点工作完成情况：\n1．2、手填第二项。');
+  await page.locator('#workText').fill('## 二、各专业重点工作完成情况：\n1.2.专业测试。\n  \n(3) 4）专业第二项。');
+  await page.locator('#nextWork').fill(`下周重点工作安排：\n9、${training}\n3.（4）继续测试。\n\n7、继续测试。\n2、${training.slice(0,-1)}；\n5) 其他培训。`);
+  const expected = [
+    '一、例会纪要相关工作执行情况：\n1、手填测试。\n2、手填第二项。\n二、各专业重点工作完成情况：\n1、专业测试。\n2、专业第二项。',
+    `1、继续测试。\n2、其他培训。\n3、${training}`
+  ];
+  assert.deepEqual(await page.locator('#preview-9 tbody td:nth-child(2), #preview-10 tbody td:nth-child(2)').allTextContents(), expected);
+  assert.equal(await page.evaluate(text => ReportBrowser.withTraining(text), expected[1]), expected[1]);
+  assert.equal(await page.evaluate(() => ReportBrowser.numberWork('3.5 MPa\n2026.08.01 检查\n1#机组')), '1、3.5 MPa\n2、2026.08.01 检查\n3、1#机组');
   const download = page.waitForEvent('download');
   await page.locator('#previewBtn').click();
   const doc = await readFile(await (await download).path());
   const actual = await page.evaluate(async bytes => {
     const zip = await window.JSZip.loadAsync(Uint8Array.from(bytes));
     const xml = new DOMParser().parseFromString(await zip.file('word/document.xml').async('string'), 'application/xml');
-    const cell = xml.getElementsByTagNameNS('*','tbl')[11].getElementsByTagNameNS('*','tr')[1].getElementsByTagNameNS('*','tc')[1];
-    return [...cell.getElementsByTagNameNS('*','p')].map(p => [...p.getElementsByTagNameNS('*','t')].map(t=>t.textContent).join('')).filter(Boolean).join('\n');
+    return [11,12].map(index => {
+      const cell = xml.getElementsByTagNameNS('*','tbl')[index].getElementsByTagNameNS('*','tr')[1].getElementsByTagNameNS('*','tc')[1];
+      return [...cell.getElementsByTagNameNS('*','p')].map(p => [...p.getElementsByTagNameNS('*','t')].map(t=>t.textContent).join('')).filter(Boolean).join('\n');
+    });
   }, [...doc]);
-  assert.equal(actual, expected);
+  assert.deepEqual(actual, expected);
+  await page.locator('#clearNextWork').click();
+  assert.equal(await page.locator('#nextWork').inputValue(), `1、${training}`);
+});
+
+browserTest('photo picking and dropping replace one preview, invalid drops retain it and never navigate', async page => {
+  await nav(page, 'work');
+  const zone = page.locator('#uploadZone');
+  assert.equal(await zone.locator('b').textContent(), '点击选择或拖入现场照片');
+  const png = await page.evaluate(() => document.createElement('canvas').toDataURL());
+  const pick = async () => {
+    const chooser = page.waitForEvent('filechooser');
+    await zone.click();
+    await (await chooser).setFiles({name: 'test.png', mimeType: 'image/png', buffer: Buffer.from(png.split(',')[1], 'base64')});
+    await page.waitForFunction(src => el('imagePreview').src === src && collectData().image_data === src, png);
+  };
+  await pick();
+  const drag = await page.evaluate(async () => {
+    const zone = el('uploadZone'), transfer = new DataTransfer();
+    const blob = await new Promise(resolve => document.createElement('canvas').toBlob(resolve, 'image/jpeg'));
+    transfer.items.add(new File([blob], 'test.jpg', {type: blob.type}));
+    const blocked = (element, type) => !element.dispatchEvent(new DragEvent(type, {dataTransfer:transfer, bubbles:true, cancelable:true}));
+    const active = () => zone.classList.contains('drag-over');
+    return [blocked(window,'dragover'),blocked(window,'drop'),blocked(zone,'dragenter'),active(),
+      blocked(zone,'dragleave'),!active(),blocked(zone,'dragover'),active(),blocked(zone,'drop'),!active()];
+  });
+  assert.ok(drag.every(Boolean));
+  await page.waitForFunction(() => /^data:image\/jpeg;base64,/.test(el('imagePreview').src) && el('imagePreview').naturalWidth > 0);
+  const rejected = await page.evaluate(() => {
+    const picture = el('imagePreview').src;
+    function drop(type, size, count = 1) {
+      const files = new DataTransfer();
+      for (let i=0; i<count; i++) files.items.add(new File([new Uint8Array(size)], 'test', {type}));
+      el('uploadZone').dispatchEvent(new DragEvent('drop', {dataTransfer:files, bubbles:true, cancelable:true}));
+      return el('toast').textContent;
+    }
+    const reads = [];
+    const read = FileReader.prototype.readAsDataURL;
+    FileReader.prototype.readAsDataURL = file => reads.push(file.size);
+    const limit = 8*1024*1024;
+    const messages = [drop('image/gif',1),drop('image/png',1,2),drop('image/jpeg',limit+1)];
+    drop('image/png',limit);
+    FileReader.prototype.readAsDataURL = read;
+    return {messages, reads, retained: picture === collectData().image_data};
+  });
+  assert.deepEqual(rejected, {messages:['请选择 PNG 或 JPEG 图片','请一次选择 1 张现场照片','图片请控制在 8MB 以内'], reads:[8*1024*1024], retained:true});
+  await pick();
+});
+
+browserTest('only manual sync sends the saved weekly template, never copy text or draft data', async page => {
+  const calls = [];
+  const endpoint = 'https://api.github.com/repos/datiancailty/production-weekly-workbench/contents/slots/weekly-report/prompts.js';
+  await page.route('https://api.github.com/**', async route => {
+    const req = route.request();
+    calls.push({method:req.method(), url:req.url(), auth:req.headers().authorization, body:req.postData()});
+    await route.fulfill({json: {sha:'mock-file-version'}, headers:{'Access-Control-Allow-Origin':'*'}});
+  });
+  const prompt = page.locator('#promptText'), token = page.locator('#githubPatInput');
+  const open = async () => {
+    await nav(page, 'work');
+    await page.locator('.prompt-panel > summary').click();
+    assert.equal(await token.isVisible(), false);
+    await page.locator('.github-sync-panel > summary').click();
+    assert.equal(await token.getAttribute('type'), 'password');
+  };
+  const original = await page.evaluate(() => {
+    if (!Object.isFrozen(WeeklyPrompts)) throw new Error('default template must be frozen');
+    return WeeklyPrompts.work;
+  });
+  assert.match(original, /条目用 1、、2、 连续编号/);
+  assert.equal(await prompt.inputValue(), original);
+  assert.equal(await prompt.isEditable(), false);
+  await open();
+  const custom = '合成模板 "中文" 📝\n`原样保留 ${示例}`';
+  await page.locator('#togglePromptEditBtn').click();
+  await prompt.fill(custom);
+  await page.locator('#savePromptLocalBtn').click();
+  assert.equal(await prompt.isEditable(), false);
+  await token.fill('mock-only');
+  await page.locator('#saveGithubPatBtn').click();
+  assert.equal(await token.inputValue(), '');
+  assert.equal(await page.evaluate(() => localStorage.getItem('pww:github:pat')), 'mock-only');
+  await page.reload();
+  await page.evaluate(() => {
+    window.confirm = () => true;
+    document.execCommand = () => false;
+    Object.defineProperty(navigator, 'clipboard', {value:{writeText:async () => { throw Error('blocked'); }}});
+  });
+  await page.locator('.new-report').click();
+  await open();
+  assert.equal(await prompt.inputValue(), custom);
+  assert.match(await page.locator('#githubPatStatus').textContent(), /本机已保存/);
+  await token.fill('unsaved-mock');
+  await page.locator('#rawWorkText').fill('合成原始记录');
+  await page.locator('#freeWebBtn').click();
+  assert.equal(await page.locator('#workCopyFallback').inputValue(), `${custom}\n\n以下是待筛选整理的原始记录：\n合成原始记录`);
+  assert.equal(await prompt.inputValue(), custom);
+  const download = page.waitForEvent('download');
+  await page.evaluate(() => ReportBrowser.saveDraft(''));
+  const draft = await readFile(await (await download).path(), 'utf8');
+  assert.equal(JSON.parse(draft).values.rawWorkText, '合成原始记录');
+  assert.doesNotMatch(draft, /mock-only|unsaved-mock|githubPatInput|promptText|workCopyFallback|合成模板/);
+  assert.deepEqual(calls, []);
+  await page.locator('#syncPromptGithubBtn').click();
+  await page.waitForFunction(() => !el('syncPromptGithubBtn').disabled);
+  assert.match(await page.locator('#toast').textContent(), /已同步到 GitHub main/);
+  assert.deepEqual(calls.map(c => [c.method,c.url,c.auth]), [
+    ['GET', `${endpoint}?ref=main`, 'Bearer mock-only'], ['PUT', endpoint, 'Bearer mock-only']
+  ]);
+  const put = JSON.parse(calls[1].body);
+  assert.equal(put.sha, 'mock-file-version');
+  assert.equal(put.branch, 'main');
+  assert.doesNotMatch(calls[1].body, /mock-only|unsaved-mock|合成原始记录/);
+  assert.equal(Buffer.from(put.content, 'base64').toString('utf8'), `globalThis.WeeklyPrompts = Object.freeze({ work: ${JSON.stringify(custom)} });\n`);
+  await page.locator('#resetPromptDefaultBtn').click();
+  assert.equal(await prompt.inputValue(), original);
+  assert.equal(await prompt.isEditable(), false);
+  assert.equal(await page.locator('#workCopyFallback').inputValue(), '');
+  await page.locator('#clearGithubPatBtn').click();
+  assert.equal(await page.evaluate(() => localStorage.getItem('pww:github:pat')), null);
+  await page.reload();
+  assert.equal(await prompt.inputValue(), original);
+  assert.equal(calls.length, 2);
+});
+
+browserTest('manual sync reports missing credentials, GET and PUT failures, and allows first creation', async page => {
+  const sync = async (responses, saved = true) => page.evaluate(async ({responses, saved}) => {
+    if (saved) localStorage.setItem('pww:github:pat', 'mock-only');
+    const methods = [];
+    let put;
+    window.fetch = async (_, {method, body}) => {
+      methods.push(method);
+      if (body) put = JSON.parse(body);
+      const [status, data] = responses.shift();
+      if (!status) throw new TypeError('offline');
+      return new Response(JSON.stringify(data), {status});
+    };
+    const button = el('syncPromptGithubBtn');
+    button.click();
+    while (button.disabled) await new Promise(resolve => setTimeout(resolve, 5));
+    return {methods, message:el('toast').textContent, hasSha:put && Object.hasOwn(put,'sha')};
+  }, {responses, saved});
+  const missing = await sync([], false);
+  assert.deepEqual(missing.methods, []);
+  assert.match(missing.message, /请先.*保存 Token/);
+  for (const [response, reason] of [[[401], /GET HTTP 401.*Token/], [[403], /GET HTTP 403.*权限/],
+    [[200, {}], /有效的文件 SHA/], [[0], /GET 无法连接 GitHub/]]) {
+    const failure = await sync([response]);
+    assert.deepEqual(failure.methods, ['GET']);
+    assert.match(failure.message, reason);
+  }
+  const conflict = await sync([[200, {sha:'mock-file-version'}], [409]]);
+  assert.match(conflict.message, /PUT HTTP 409.*冲突/);
+  const creation = await sync([[404], [201]]);
+  assert.deepEqual(creation.methods, ['GET', 'PUT']);
+  assert.equal(creation.hasSha, false);
+  assert.match(creation.message, /已同步/);
 });
 
 browserTest('old section nine drafts split into two fields and new drafts preserve a cleared meeting section', async page => {
@@ -397,7 +595,7 @@ browserTest('editing a runtime calculation does not redraw unrelated official va
       field.before(slot);
       return slot;
     });
-    const fields = [...document.querySelectorAll('main input:not([type=file]):not([data-unit-name],[data-station-mirror]),main select,main textarea:not(#promptText)')].filter(field=>field.id!=='reportDate'&&!field.hasAttribute('data-draft-named'));
+    const fields = [...document.querySelectorAll('main input:not([type=file]):not([data-unit-name],[data-station-mirror],#githubPatInput),main select,main textarea:not(#promptText,#workCopyFallback)')].filter(field=>field.id!=='reportDate'&&!field.hasAttribute('data-draft-named'));
     slots.forEach(slot => slot.remove());
     const data = {};
     const put = (selector, value) => {
@@ -533,7 +731,7 @@ browserTest('old drafts convert only seconds readings and preserve subsequent po
       row.querySelector('.air-current').value = row.dataset.unit === 'A' ? '401401' : '112';
     }
     clone.querySelector('.gen-current').value = '83';
-    const fields = [...clone.querySelectorAll('main input:not([type=file]):not([data-unit-name],[data-station-mirror]),main select,main textarea:not(#promptText)')].filter(field => field.id !== 'reportDate' && !field.hasAttribute('data-draft-named'));
+    const fields = [...clone.querySelectorAll('main input:not([type=file]):not([data-unit-name],[data-station-mirror],#githubPatInput),main select,main textarea:not(#promptText,#workCopyFallback)')].filter(field => field.id !== 'reportDate' && !field.hasAttribute('data-draft-named'));
     const values = Object.fromEntries(fields.map((field,i) => {
       const key = field.id || `${field.tagName === 'TEXTAREA' ? 'INPUT' : field.tagName}:${i}`;
       return [key, field.value];

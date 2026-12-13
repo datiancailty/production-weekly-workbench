@@ -7,7 +7,7 @@ const {JSDOM} = require('jsdom');
 
 const root = path.resolve(__dirname, '..');
 const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
-const training = '继续对新入职员工按计划进行培训。';
+const training = '1、继续对新入职员工按计划进行培训。';
 
 function editor(t, now = '2024-12-29T00:00:00Z') {
   const {window} = new JSDOM(html, {runScripts: 'outside-only'});

@@ -152,14 +152,119 @@
   const stationName=()=>safeName(el('stationName').value);
   const unitNames=()=>unitFields().map(field=>safeName(field.value,32));
   const TRAINING='继续对新入职员工按计划进行培训。';
-  const prompt=`你是生产运行周报的文字整理员。根据用户提供的当期原始记录，只输出可以直接粘贴进 Word 的中文正文。只整理“二、各专业重点工作完成情况”的条目，不输出标题，不整理例会纪要。
-1、处理……问题，简述措施和实际结果。
-2、完成……工作，写明对象和结果。
-固定整理要求：处理问题；完成xx工作。按以下顺序筛选、归类和排列：压缩机、空压机、发电机、其他现场设备、倒班村辅助设备、文职工作、参加什么会议。条目连续编号，不增加没有内容的分类。
-排除闲聊、值班人数、重复记录、无异常的日常巡检等非重点。对跨日重复事项，核对最新状态；已经完成的只保留一次，不留到下周。仅对确有必要保留的本周进展如实标注未完成、待申请或待整改，不把计划写成成果。不得编造日期、设备编号、参数、处理措施或完成情况。用简短事实句，保留设备位号、单位和专有名词。不要输出解释、Markdown 或代码块。`;
+  function workLines(text) {
+    const heading=/^(?:#{1,6}\s*)?(?:[一二]、\s*)?(?:例会纪要相关工作执行情况|各专业重点工作完成情况|本周重点完成工作|下周重点工作安排)(?:\s*[：:]\s*|$)/;
+    // 连写的 1.2. 和 1.2、是旧号；3.5 MPa 和 2026.08.01 是正文。
+    const prefix=/^(?:[（(]\s*\d+\s*[)）]|(?:\d+[.．])*(?:\d+|[一二三四五六七八九十]+)\s*(?:[、)）]|[.．](?!\d))|[①②③④⑤⑥⑦⑧⑨⑩])\s*/;
+    return String(text??'').split(/\r\n?|\n/).map(line=>{
+      line=line.trim();
+      let old;
+      do { old=line; line=line.replace(heading,'').replace(prefix,''); } while(line!==old);
+      return line;
+    }).filter(Boolean);
+  }
+  const numbered=lines=>lines.map((line,i)=>`${i+1}、${line}`).join('\n');
+  function numberWork(text){return numbered(workLines(text));}
   function withTraining(text) {
-    const lines=String(text??'').split(/\r?\n/).map(x=>x.trim()).filter(x=>x&&x.replace(/^\d+[、.．]\s*/,'').replace(/[。；;]$/,'')!==TRAINING.slice(0,-1));
-    return [...lines,TRAINING].join('\n');
+    const seen=new Set([TRAINING.slice(0,-1)]);
+    const lines=workLines(text).filter(line=>{
+      const key=line.replace(/[。；;．.]+$/,'').trimEnd();
+      if(seen.has(key))return false;
+      seen.add(key);
+      return true;
+    });
+    return numbered([...lines,TRAINING]);
+  }
+
+  const promptKey='pww:slot1:prompt', patKey='pww:github:pat';
+  const promptPath='slots/weekly-report/prompts.js';
+  async function syncPrompt(prompt,pat) {
+    if(!prompt.trim())throw new Error('Prompt 模板不能为空');
+    if(!pat)throw new Error('请先在 GitHub 同步设置中保存 Token');
+    const url=`https://api.github.com/repos/datiancailty/production-weekly-workbench/contents/${promptPath}`;
+    async function send(method,body){
+      const headers={Accept:'application/vnd.github+json',Authorization:`Bearer ${pat}`};
+      if(body)headers['Content-Type']='application/json';
+      let response;
+      try {
+        response=await fetch(method==='GET'?`${url}?ref=main`:url,{
+          method,headers,body,credentials:'omit',redirect:'manual',referrerPolicy:'no-referrer',cache:'no-store',
+        });
+      } catch {throw new Error(`${method} 无法连接 GitHub，请检查网络`);}
+      if(response.type==='opaqueredirect'||(response.status>=300&&response.status<400))throw new Error('GitHub 请求被重定向，已中止同步');
+      if(method==='GET'&&response.status===404)return null;
+      if(!response.ok){
+        const reason={401:'Token 无效或已过期',403:'请检查 Contents 写权限或请求限额',404:'仓库或分支不存在，或 Token 无权访问',409:'远端版本冲突，请重新同步',422:'请检查分支权限或远端版本'}[response.status];
+        throw new Error(`${method} HTTP ${response.status}：${reason||'GitHub 请求失败'}`);
+      }
+      return response;
+    }
+    const meta=await send('GET');
+    let sha;
+    if(meta){
+      try {sha=(await meta.json())?.sha;}
+      catch {throw new Error('无法解析 GitHub 文件元数据（JSON）');}
+      if(typeof sha!=='string'||!sha.trim())throw new Error('GitHub 未返回有效的文件 SHA');
+    }
+    const source=`globalThis.WeeklyPrompts = Object.freeze({ work: ${JSON.stringify(prompt)} });\n`;
+    let binary='';
+    for(const byte of new TextEncoder().encode(source))binary+=String.fromCharCode(byte);
+    // 首次创建时 GET 返回 404；已有文件用远端版本防止覆盖并发修改。
+    await send('PUT',JSON.stringify({message:'chore(weekly-report): sync prompt template',branch:'main',sha,content:btoa(binary)}));
+  }
+  function lockPrompt(lock){
+    el('promptText').readOnly=lock;
+    el('togglePromptEditBtn').textContent=lock?'✎ 解锁编辑':'✓ 锁定编辑';
+    if(!lock)el('promptText').focus();
+  }
+  function promptStatus(text,saved){
+    el('promptStatusBadge').textContent=text;
+    el('promptStatusBadge').classList.toggle('ok',saved);
+  }
+  function loadPrompt(){
+    let saved;
+    try {saved=localStorage.getItem(promptKey);}
+    catch(error){el('githubPatStatus').textContent=`无法访问本机存储：${error.message}`;}
+    el('promptText').value=saved||globalThis.WeeklyPrompts.work;
+    lockPrompt(true);
+    promptStatus(saved?'已存本机':'默认模板',!!saved);
+  }
+  function initPrompts(toast){
+    const field=el('promptText'),token=el('githubPatInput');
+    function storage(action){
+      try {action();} catch(error){toast(`无法访问本机存储：${error.message}`);}
+    }
+    function tokenStatus(){
+      el('githubPatStatus').textContent=`${localStorage.getItem(patKey)?'本机已保存 Token':'尚未保存 Token'}（同步目标：${promptPath} @ main）`;
+    }
+    loadPrompt();
+    storage(tokenStatus);
+    field.addEventListener('input',()=>promptStatus('未保存',false));
+    el('togglePromptEditBtn').addEventListener('click',()=>lockPrompt(!field.readOnly));
+    el('savePromptLocalBtn').addEventListener('click',()=>storage(()=>{
+      if(!field.value.trim())return toast('Prompt 模板不能为空');
+      localStorage.setItem(promptKey,field.value);
+      lockPrompt(true);promptStatus('已存本机',true);toast('已保存本机模板');
+    }));
+    el('resetPromptDefaultBtn').addEventListener('click',()=>storage(()=>{
+      localStorage.removeItem(promptKey);loadPrompt();toast('已恢复默认模板');
+    }));
+    el('saveGithubPatBtn').addEventListener('click',()=>storage(()=>{
+      if(!token.value.trim())return toast('请先输入 Token');
+      localStorage.setItem(patKey,token.value.trim());token.value='';tokenStatus();toast('Token 已保存到本机');
+    }));
+    el('clearGithubPatBtn').addEventListener('click',()=>storage(()=>{
+      localStorage.removeItem(patKey);token.value='';tokenStatus();toast('已清除本机 Token');
+    }));
+    el('syncPromptGithubBtn').addEventListener('click',async event=>{
+      const button=event.currentTarget;
+      button.disabled=true;
+      try {
+        await syncPrompt(field.value,localStorage.getItem(patKey));
+        toast('周报模板已同步到 GitHub main');
+      } catch(error){toast(`未能同步模板：${error.message}`);}
+      finally {button.disabled=false;}
+    });
   }
   function safeName(name,max=50) {
     return typeof name==='string'?name.trim().replace(/[\x00-\x1f\x7f]/g,'').slice(0,max):'';
@@ -227,7 +332,7 @@
     a.href=url; a.download=filename; document.body.append(a); a.click(); a.remove();
     setTimeout(()=>URL.revokeObjectURL(url),60000);
   }
-  function fields(){return [...document.querySelectorAll('main input:not([type=file]):not([data-unit-name],[data-station-mirror]),main select,main textarea:not(#promptText)'),...unitFields()];}
+  function fields(){return [...document.querySelectorAll('main input:not([type=file]):not([data-unit-name],[data-station-mirror],#githubPatInput),main select,main textarea:not(#promptText,#workCopyFallback)'),...unitFields()];}
   // Reserve both removed unit-selector slots so v1/v2 positional keys stay stable.
   function eachDraftField(visit) {
     let i=0, airUnitKey;
@@ -351,7 +456,7 @@
     const current=currentPeriod();
     for(let n=MIN_YEAR;n<=MAX_YEAR;n++)el('reportYear').add(new Option(`${n} 年`,n));
     el('reportYear').value=current?.year??'';el('reportIssue').value=current?.issue??'';
-    el('promptText').value=prompt; el('nextWork').value=withTraining('');
+    initPrompts(callbacks.toast); el('nextWork').value=withTraining('');
     document.querySelectorAll('.unit-block').forEach((block,i)=>{block.dataset.webUnit=genericUnits[i];});
     document.querySelectorAll('.compressor-row .row-station, #coordinationStation').forEach(field=>{
       field.addEventListener('input',()=>{
@@ -395,5 +500,5 @@
   function unboundReadings(){
     return [...document.querySelectorAll('#page-compressor input,#page-runtime input,#page-compressor textarea,#page-runtime textarea')].some(f=>!f.readOnly&&!f.matches('[data-unit-name],[data-station-mirror],.row-station')&&f.value!==f.defaultValue&&f.value!=='');
   }
-  window.ReportBrowser={init,request,readWord,download,saveDraft,withTraining,bindPrevious,applyNextPeriodFromPrevious,updatePeriod,requireActivePeriod,samePeriod,selectPeriod,activePeriod:()=>activePeriod,stateVersion:()=>stateVersion,station:stationName,unit:id=>unitNames()[genericUnits.indexOf(id)]??id};
+  window.ReportBrowser={init,request,readWord,download,saveDraft,workLines,numberWork,withTraining,loadPrompt,bindPrevious,applyNextPeriodFromPrevious,updatePeriod,requireActivePeriod,samePeriod,selectPeriod,activePeriod:()=>activePeriod,stateVersion:()=>stateVersion,station:stationName,unit:id=>unitNames()[genericUnits.indexOf(id)]??id};
 })();

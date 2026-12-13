@@ -2285,6 +2285,17 @@ textarea.auto-grow-cell {
   margin-top: 10px;
 }
 
+.prompt-panel .quick-actions,
+.github-sync-panel {
+  margin-top: 10px;
+  flex-wrap: wrap;
+}
+
+#githubPatInput {
+  flex: 1 1 280px;
+  min-width: 0;
+}
+
 .prompt-text {
   min-height: 220px;
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
@@ -2349,7 +2360,8 @@ textarea.auto-grow-cell {
   transition: border-color 0.14s ease, background 0.14s ease;
 }
 
-.upload-zone:hover {
+.upload-zone:hover,
+.upload-zone.drag-over {
   border-color: var(--accent);
   background: var(--accent-soft);
 }

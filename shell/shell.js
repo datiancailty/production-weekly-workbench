@@ -75,6 +75,31 @@
     render(slotKey);
   }
 
+  let edited = false;
+
+  function markEdited(event) {
+    if (event.target.matches('input[type="file"], #githubPatInput, [data-pat-input]')) return;
+    edited = true;
+  }
+
+  frames.forEach((frame) => {
+    function watchEdits() {
+      const doc = frame.contentDocument;
+      if (!doc) return;
+      doc.addEventListener('input', markEdited, true);
+      doc.addEventListener('change', markEdited, true);
+    }
+
+    frame.addEventListener('load', watchEdits);
+    watchEdits();
+  });
+
+  window.addEventListener('beforeunload', (event) => {
+    if (!edited) return;
+    event.preventDefault();
+    event.returnValue = true;
+  });
+
   tabs.forEach((tab) => tab.addEventListener('click', () => go(tab.dataset.slot)));
   backBtn.addEventListener('click', () => go(DEFAULT_SLOT));
   window.addEventListener('hashchange', () => render(resolveSlot()));

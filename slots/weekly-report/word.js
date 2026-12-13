@@ -316,6 +316,17 @@
     const date=new Date(iso+'T00:00:00Z');
     return Number.isFinite(+date)&&date.toISOString().slice(0,10)===iso?iso.replaceAll('-','.') : '';
   }
+  function reportDate(raw) {
+    return String(raw ?? '').trim() ? stopDate(raw) || raw : '';
+  }
+  function faultDateTime(raw) {
+    const text = String(raw ?? '').trim();
+    if (!text) return '';
+    // datetime-local records wall time; only the calendar date needs normalization.
+    const match = /^(\S+)(?:T|\s+)([01]?\d|2[0-3]):([0-5]\d)(?::[0-5]\d(?:\.\d+)?)?$/.exec(text);
+    const date = match && stopDate(match[1]);
+    return date ? `${date} ${match[2].padStart(2, '0')}:${match[3]}` : raw;
+  }
   const drainMeasure=(raw,prefix,unit)=>String(raw??'').trim()===''?'':`${prefix}${rounded(raw)} ${unit}`;
   const magnitude = (record, key, fallback = 0) => rounded(value(record, key, fallback));
   function temperature(high, low) {
@@ -641,7 +652,7 @@
     };
     const unitData = (items, unit) => Array.isArray(items) ? items.find(item => item?.unit === unit) : undefined;
     const compressorInput = Array.isArray(data.compressors) ? data.compressors : [];
-    const faultKeys = ['datetime', 'reason', 'result', 'remark'];
+    const faultValues = record => [faultDateTime(value(record, 'datetime')), value(record, 'reason'), value(record, 'result'), value(record, 'remark')];
     put(3, 0, 8, `${year}年累计`);
     compressors.forEach((unit, i) => {
       const item = unitData(compressorInput, genericUnits[i]) ?? unitData(compressorInput, unit);
@@ -656,20 +667,21 @@
     const hasStationField = Boolean(cf && Object.hasOwn(cf, 'station'));
     const faultStation = hasStationField ? String(value(cf, 'station')).trim() : station;
     const faultUnit = String(value(cf, 'unit')).trim();
-    const hasFault = (hasStationField ? [faultStation, faultUnit, ...faultKeys.map(key => value(cf, key))] : faultKeys.map(key => value(cf, key))).some(val => String(val).trim() !== '');
+    const cfValues = faultValues(cf);
+    const hasFault = (hasStationField ? [faultStation, faultUnit, ...cfValues] : cfValues).some(val => String(val).trim() !== '');
     const genericRow = genericUnits.indexOf(faultUnit);
     const mappedUnit = !faultUnit ? '' : labels && genericRow >= 0 ? labels[genericRow] : compressors.includes(faultUnit) ? faultUnit : compressors[genericRow >= 0 ? genericRow : compressorInput.findIndex(item => item?.unit === faultUnit)] ?? faultUnit;
-    row(2, 1, hasFault ? [faultStation, mappedUnit, ...faultKeys.map(key => value(cf, key))] : Array(6).fill(''));
+    row(2, 1, hasFault ? [faultStation, mappedUnit, ...cfValues] : Array(6).fill(''));
     const leak = data.leak_detail;
     const counters = leakKeys.map(key => magnitude(data, key, ''));
-    row(3, 2, ['1', value(leak, 'date'), value(leak, 'status'), value(leak, 'result'), ...counters]);
+    row(3, 2, ['1', reportDate(value(leak, 'date')), value(leak, 'status'), value(leak, 'result'), ...counters]);
     row(3, 3, [...Array(4).fill('合计'), ...(data.leak_total_override ?? counters)]);
     const drain = data.drain_detail;
     const place = value(drain, 'station', value(drain, 'date') || value(drain, 'description') ? stationLabel : '');
-    const merged = [value(drain, 'segment'), place, value(drain, 'date'), value(drain, 'description')];
+    const merged = [value(drain, 'segment'), place, reportDate(value(drain, 'date')), value(drain, 'description')];
     row(4, 1, ['1', ...merged.flatMap(val => [val, val])]);
     const second = data.drain_detail2;
-    const secondValues = ['segment','station','date','description'].map(key => value(second,key));
+    const secondValues = [value(second, 'segment'), value(second, 'station'), reportDate(value(second, 'date')), value(second, 'description')];
     requireThat(drainOffset || !secondValues.some(Boolean), '所选 Word 母版没有排污明细第 2 行，请选用双行母版或清空第 2 行。');
     if (drainOffset) row(4, 2, ['2', ...secondValues.flatMap(val => [val,val])]);
     put(4, 4 + drainOffset, 0, stationLabel);
@@ -684,12 +696,18 @@
       const canonical = i < 3 ? `${i + 1}#燃气发电机` : '柴油发电机';
       const item = unitData(data.generators, unit) ?? unitData(data.generators, canonical);
       row(7, i + 2, [unit, value(item, 'status', '备用'), ...(i===3?['week','total'].map(key=>dieselHours(value(item,key,''))):[magnitude(item,'week',''),magnitude(item,'total','')]), value(item, 'reason')]);
-      row(8, i + 1, [stationLabel, unit, ...faultKeys.map(key => value(data.generator_faults?.[unit] ?? data.generator_faults?.[canonical], key))]);
+      row(8, i + 1, [stationLabel, unit, ...faultValues(data.generator_faults?.[unit] ?? data.generator_faults?.[canonical])]);
     });
     row(9, 1, [stationLabel, ground.text]);
     row(10, 1, ['1', stationLabel, ...Array.from({length: 6}, (_, i) => `${rounded(data.rates?.[i] ?? 100)}%`)]);
     row(11, 1, [stationLabel, value(data, 'work_text')]);
     row(12, 1, [stationLabel, value(data, 'next_work')]);
+    // Strip template numbering after setCell has cloned any extra paragraphs.
+    for (const t of [11, 12]) {
+      for (const p of wc(cell(t, 1, 1), 'p')) {
+        for (const num of wc(one(p, 'pPr'), 'numPr')) num.remove();
+      }
+    }
     await replaceImage(pkg, drawing, value(data, 'image_data'), binding);
 
     pkg.zip.file(MAIN, serialize(pkg.doc));
@@ -701,5 +719,5 @@
     return {blob, filename: `08020 ${stationLabel}第${issue}期生产运行周报${period.end.replace(/-/g, '')}.docx`};
   }
 
-  window.ReportWord = Object.freeze({inspectTemplate, importPrevious, exportDocx, checkHours, stationName, temperature, airHours, rounded, stopDate, drainMeasure});
+  window.ReportWord = Object.freeze({inspectTemplate, importPrevious, exportDocx, checkHours, stationName, temperature, airHours, rounded, stopDate, reportDate, faultDateTime, drainMeasure});
 })();
