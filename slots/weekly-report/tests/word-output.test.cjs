@@ -35,10 +35,12 @@ async function exportXml(window, data, bytes = Uint8Array.from(Buffer.from(windo
 const children = (node, name) => Array.from(node.children).filter(el => el.namespaceURI === W && el.localName === name);
 const text = node => Array.from(node.getElementsByTagNameNS(W, 't'), t => t.textContent).join('');
 const props = p => children(p, 'pPr')[0];
+const runProps = p => children(children(p, 'r')[0], 'rPr')[0];
 function cell(doc, table, row, column) {
   const tbl = doc.getElementsByTagNameNS(W, 'tbl')[table];
   return children(children(tbl, 'tr')[row], 'tc')[column];
 }
+const paragraphs = (doc, ...address) => children(cell(doc, ...address), 'p');
 
 test('public date formatters preserve blanks, legacy text and local clock time', t => {
   const {reportDate, faultDateTime} = setup(t).ReportWord;
@@ -91,11 +93,10 @@ test('direct export formats leak, both drain rows and all five fault times only 
   assert.deepEqual(data, original);
 });
 
-test('only direct numbering in the two work cells is removed, including blank and cloned paragraphs', async t => {
+test('short and extended work cells lose only spare paragraphs and direct numbering, not formatting or revisions', async t => {
   const window = setup(t);
   const zip = await JSZip.loadAsync(window.ReportDefaultTemplate, {base64: true});
   const template = await documentXml(window, zip);
-  const paragraphs = (doc, ...address) => children(cell(doc, ...address), 'p');
   const work = ['第一行', '', '第三行'];
   const next = Array.from({length: paragraphs(template, 12, 1, 1).length + 2}, (_, i) => `安排${i + 1}`);
   const first = props(paragraphs(template, 11, 1, 1)[0]);
@@ -106,24 +107,76 @@ test('only direct numbering in the two work cells is removed, including blank an
   const change = template.createElementNS(W, 'w:pPrChange');
   change.append(first.cloneNode(true));
   first.append(change);
+  const station = cell(template, 11, 1, 0);
+  station.append(children(station, 'p')[0].cloneNode(true));
   zip.file(MAIN, new window.XMLSerializer().serializeToString(template));
-  const doc = await exportXml(window, {work_text: work.join('\n'), next_work: next.join('\n')},
-    await zip.generateAsync({type: 'arraybuffer'}));
+  const doc = await exportXml(window, {
+    work_text: work.join('\n'), next_work: next.join('\r\n') + '  \r\n\t\r\n', coordination: '保留空格  \n'
+  }, await zip.generateAsync({type: 'arraybuffer'}));
 
   for (const [table, lines] of [[11, work], [12, next]]) {
     const before = paragraphs(template, table, 1, 1);
     const after = paragraphs(doc, table, 1, 1);
-    assert.equal(after.length, Math.max(before.length, lines.length));
+    assert.equal(after.length, lines.length);
     after.forEach((p, i) => {
-      const expected = props(before[Math.min(i, before.length - 1)]).cloneNode(true);
+      const source = before[Math.min(i, before.length - 1)];
+      const expected = props(source).cloneNode(true);
       for (const num of children(expected, 'numPr')) num.remove();
-      assert.equal(text(p), lines[i] ?? '');
+      assert.equal(text(p), lines[i]);
       assert.equal(children(props(p), 'numPr').length, 0);
       assert.ok(props(p).isEqualNode(expected), `table ${table}, paragraph ${i}: other formatting changed`);
+      assert.ok(runProps(p).isEqualNode(runProps(source)), `table ${table}, paragraph ${i}: run formatting changed`);
     });
   }
   for (const address of controls) {
     const expected = props(paragraphs(template, ...address)[0]);
     assert.ok(props(paragraphs(doc, ...address)[0]).isEqualNode(expected), `changed control cell ${address}`);
+  }
+  assert.equal(paragraphs(doc, 11, 1, 0).length, 2);
+  assert.deepEqual(paragraphs(doc, 5, 1, 1).map(text), ['保留空格  ', '']);
+});
+
+test('tracked formatting on unused work paragraphs is preserved without a trailing blank paragraph', async t => {
+  const window = setup(t);
+  const zip = await JSZip.loadAsync(window.ReportDefaultTemplate, {base64: true});
+  const template = await documentXml(window, zip);
+  const before = paragraphs(template, 12, 1, 1);
+  const change = template.createElementNS(W, 'w:pPrChange');
+  change.append(props(before[0]).cloneNode(true));
+  props(before[2]).append(change);
+  const runChange = template.createElementNS(W, 'w:rPrChange');
+  runChange.append(runProps(before[0]).cloneNode(true));
+  runProps(before[2]).append(runChange);
+  zip.file(MAIN, new window.XMLSerializer().serializeToString(template));
+  const doc = await exportXml(window, {next_work: '单行'}, await zip.generateAsync({type: 'arraybuffer'}));
+  const after = paragraphs(doc, 12, 1, 1);
+  assert.deepEqual(after.map(text), ['单行']);
+  assert.equal(children(props(after[0]), 'numPr').length, 0);
+  assert.ok(children(props(after[0]), 'pPrChange')[0].isEqualNode(change));
+  assert.ok(after[0].getElementsByTagNameNS(W, 'rPrChange')[0].isEqualNode(runChange));
+});
+
+test('work cells trim only the end, preserving leading whitespace, CRLF groups and consecutive internal blanks', async t => {
+  const window = setup(t);
+  const doc = await exportXml(window, {
+    work_text: '\r\n  第一组  \r\n一、甲\r\n\r\n\r\n第二组\r\n二、乙 \t\r\n　\r\n',
+    next_work: '  单行\t  \r\n \t\r\n'
+  });
+  assert.deepEqual(paragraphs(doc, 11, 1, 1).map(text), ['', '  第一组  ', '一、甲', '', '', '第二组', '二、乙']);
+  assert.deepEqual(paragraphs(doc, 12, 1, 1).map(text), ['  单行']);
+  for (const table of [11, 12]) {
+    const last = paragraphs(doc, table, 1, 1).at(-1);
+    assert.equal(children(last, 'r').flatMap(r => children(r, 'tab')).length, 0);
+  }
+});
+
+test('empty and whitespace-only work cells keep a single unnumbered paragraph', async t => {
+  const window = setup(t);
+  const doc = await exportXml(window, {work_text: '  \r\n\t　\r\n \t\x0b', next_work: ''});
+  for (const table of [11, 12]) {
+    const ps = paragraphs(doc, table, 1, 1);
+    assert.deepEqual(ps.map(text), ['']);
+    assert.equal(children(props(ps[0]), 'numPr').length, 0);
+    assert.equal(children(ps[0], 'r').flatMap(r => children(r, 'tab')).length, 0);
   }
 });

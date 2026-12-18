@@ -700,12 +700,25 @@
     });
     row(9, 1, [stationLabel, ground.text]);
     row(10, 1, ['1', stationLabel, ...Array.from({length: 6}, (_, i) => `${rounded(data.rates?.[i] ?? 100)}%`)]);
-    row(11, 1, [stationLabel, value(data, 'work_text')]);
-    row(12, 1, [stationLabel, value(data, 'next_work')]);
-    // Strip template numbering after setCell has cloned any extra paragraphs.
-    for (const t of [11, 12]) {
-      for (const p of wc(cell(t, 1, 1), 'p')) {
+    for (const [t, key] of [[11, 'work_text'], [12, 'next_work']]) {
+      const content = String(value(data, key)).trimEnd();
+      row(t, 1, [stationLabel, content]);
+      // Only strip live numbering, including on paragraphs cloned by setCell.
+      const work = wc(cell(t, 1, 1), 'p');
+      for (const p of work) {
         for (const num of wc(one(p, 'pPr'), 'numPr')) num.remove();
+      }
+      const used = content.split(/\r\n?|\n/).length, last = work[used - 1];
+      for (const p of work.slice(used)) {
+        // Fold tracked formatting into the final paragraph without leaving a blank line.
+        const change = one(one(p, 'pPr'), 'pPrChange');
+        if (change) {
+          const props = one(last, 'pPr');
+          requireThat(props && !one(props, 'pPrChange'), '工作表尾段的格式修订无法合并，请使用原版母版');
+          props.append(change);
+        }
+        for (const r of wc(p, 'r')) if (one(one(r, 'rPr'), 'rPrChange')) last.append(r);
+        p.remove();
       }
     }
     await replaceImage(pkg, drawing, value(data, 'image_data'), binding);

@@ -229,7 +229,10 @@
     const compressorRows = [21, 32, 43].map(start => row(start, 10));
     const station = compressorRows[0][0].replace(/(?:\s*站)+$/u, '').trim();
     check(station && !/[\x00-\x1f]/.test(station) && compressorRows.slice(1).every(r => !r[0]));
-    const compressors = compressorRows.map(r => ({unit: r[1], total: reading(r[7]), since_fault: reading(r[8])}));
+    const statusHeader = compact(2) === '运行状态' && cells[9] === '';
+    const compressors = compressorRows.map(r => ({
+      unit: r[1], status: statusHeader ? r[2] : '', total: reading(r[7]), since_fault: reading(r[8])
+    }));
     const compressor_ids = compressors.map(r => r.unit);
     check(compressor_ids.every(id => /^[\p{L}\p{N}_ -]{1,32}$/u.test(id)) && new Set(compressor_ids).size === 3);
     const generators = [16,22,28,34].map(n=>base+n).map((start, i) => {
@@ -246,8 +249,12 @@
       return reading(matches[0][1]);
     });
     const lines = i => cell(i).split(/[\r\n\x0b]+/).map(s => s.trim());
-    const fixedRow = (start, width) => cells[start + width] === ''
-      ? cells.slice(start, start + width).map(s => s.trim().replace(/[\r\x0b]/g, '\n')) : [];
+    const fixedRow = (start, width) => start + width + 1 < cells.length && cells[start + width] === ''
+      ? cells.slice(start, start + width).map(s => s.trim().replace(/\r\n?|\x0b/g, '\n')) : [];
+    // The last table starts 105 slots after the air header, including row markers.
+    const nextHeader = base + 105;
+    const next_work = cells[nextHeader - 1] === '' && cells[nextHeader + 2] === '' &&
+      compact(nextHeader + 1) === '下周重点工作安排' ? fixedRow(nextHeader + 3, 2)[1] ?? '' : '';
     const drainOffset = base - 195;
     const totals = 168 + drainOffset;
     const drainHeader = fixedRow(totals + 2, 5).slice(1).join('|') === '本周|本月|本年|历年' && /^全线排污量统计/.test(cell(totals));
@@ -265,7 +272,7 @@
     const covers = lines(0).map(s => /^(\d{4}|XXXX)\s*年\s*第\s*(\d{1,2}|XX)\s*期$/i.exec(s.normalize('NFKC'))).filter(Boolean);
     check(covers.length === 1);
     const period = globalThis.ReportDates.sourcePeriod(covers[0][1],covers[0][2],lines(0));
-    return {station, compressor_ids, compressors, generators, air_a, air_b, ...details, period};
+    return {station, compressor_ids, compressors, generators, air_a, air_b, next_work, ...details, period};
   }
 
   // Both formats use '' for a recognized blank, null for unavailable or

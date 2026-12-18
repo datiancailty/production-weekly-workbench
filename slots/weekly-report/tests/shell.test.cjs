@@ -58,7 +58,7 @@ for (const [slot, type] of [
 test('the shell also watches the replacement document after iframe load', async t => {
   const {window, frame, prompts} = workbench(t);
   const weekly = frame('weekly-report');
-  assert.equal(weekly.getAttribute('src'), './slots/weekly-report/index.html?v=0.4.4');
+  assert.equal(weekly.getAttribute('src'), './slots/weekly-report/index.html?v=0.4.5');
   const previous = weekly.contentDocument;
   const loaded = once(weekly, 'load');
   weekly.src = 'about:blank';

@@ -143,7 +143,7 @@
     selectPeriod(target);
     updateIssueLimit();
     showActivePeriod();
-   } else periodCallbacks.startPeriod(target);
+   } else periodCallbacks.startPeriod(target,{importing:true});
    return target;
   }
   let template=null, templateBinding=null, deviceBinding=null, templatePending=false, stateVersion=0;
@@ -163,7 +163,7 @@
       return line;
     }).filter(Boolean);
   }
-  const numbered=lines=>lines.map((line,i)=>`${i+1}、${line}`).join('\n');
+  const numbered=lines=>lines.map((line,i)=>`${i+1}、${line}`).join('\n').trimEnd();
   function numberWork(text){return numbered(workLines(text));}
   function withTraining(text) {
     const seen=new Set([TRAINING.slice(0,-1)]);
@@ -456,7 +456,7 @@
     const current=currentPeriod();
     for(let n=MIN_YEAR;n<=MAX_YEAR;n++)el('reportYear').add(new Option(`${n} 年`,n));
     el('reportYear').value=current?.year??'';el('reportIssue').value=current?.issue??'';
-    initPrompts(callbacks.toast); el('nextWork').value=withTraining('');
+    initPrompts(callbacks.toast); el('nextWork').defaultValue=withTraining('');
     document.querySelectorAll('.unit-block').forEach((block,i)=>{block.dataset.webUnit=genericUnits[i];});
     document.querySelectorAll('.compressor-row .row-station, #coordinationStation').forEach(field=>{
       field.addEventListener('input',()=>{

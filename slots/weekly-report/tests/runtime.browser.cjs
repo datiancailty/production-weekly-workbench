@@ -232,8 +232,8 @@ browserTest('sections nine and ten renumber independently and match the Word par
   const training = '继续对新入职员工按计划进行培训。';
   await nav(page, 'work');
   await page.locator('#meetingWork').fill('一、例会纪要相关工作执行情况：\n  5、1.（1）1) 手填测试。\n\n二、各专业重点工作完成情况：\n1．2、手填第二项。');
-  await page.locator('#workText').fill('## 二、各专业重点工作完成情况：\n1.2.专业测试。\n  \n(3) 4）专业第二项。');
-  await page.locator('#nextWork').fill(`下周重点工作安排：\n9、${training}\n3.（4）继续测试。\n\n7、继续测试。\n2、${training.slice(0,-1)}；\n5) 其他培训。`);
+  await page.locator('#workText').fill('## 二、各专业重点工作完成情况：\n1.2.专业测试。\n  \n(3) 4）专业第二项。　\t\n \n');
+  await page.locator('#nextWork').fill(`下周重点工作安排：\n9、${training}\n3.（4）继续测试。\n\n7、继续测试。\n2、${training.slice(0,-1)}；\n5) 其他培训。  \n\t\n`);
   const expected = [
     '一、例会纪要相关工作执行情况：\n1、手填测试。\n2、手填第二项。\n二、各专业重点工作完成情况：\n1、专业测试。\n2、专业第二项。',
     `1、继续测试。\n2、其他培训。\n3、${training}`
@@ -249,7 +249,7 @@ browserTest('sections nine and ten renumber independently and match the Word par
     const xml = new DOMParser().parseFromString(await zip.file('word/document.xml').async('string'), 'application/xml');
     return [11,12].map(index => {
       const cell = xml.getElementsByTagNameNS('*','tbl')[index].getElementsByTagNameNS('*','tr')[1].getElementsByTagNameNS('*','tc')[1];
-      return [...cell.getElementsByTagNameNS('*','p')].map(p => [...p.getElementsByTagNameNS('*','t')].map(t=>t.textContent).join('')).filter(Boolean).join('\n');
+      return [...cell.getElementsByTagNameNS('*','p')].map(p => [...p.getElementsByTagNameNS('*','t')].map(t=>t.textContent).join('')).join('\n');
     });
   }, [...doc]);
   assert.deepEqual(actual, expected);
@@ -322,6 +322,9 @@ browserTest('only manual sync sends the saved weekly template, never copy text o
     return WeeklyPrompts.work;
   });
   assert.match(original, /条目用 1、、2、 连续编号/);
+  for (const clause of ['“问题”前须带“的”字', '对……进行检查，……，已完成/无异常。', '专项工作严禁拆散并统一重编子序号']) {
+    assert.ok(original.includes(clause), clause);
+  }
   assert.equal(await prompt.inputValue(), original);
   assert.equal(await prompt.isEditable(), false);
   await open();
@@ -526,6 +529,117 @@ const firstGen = '.generator-table tr[data-unit="1#燃气发电机"]';
 const firstGenCalc = '.generator-calc-row[data-unit="1#燃气发电机"]';
 const airA = '.air-calc-row[data-unit="A"]';
 
+async function syntheticPrevious(page, options = {}) {
+  // Bypass the form's training/numbering pass to exercise raw Word input, including blanks.
+  const bytes = await page.evaluate(async ({
+    issue = 33, states = [' 运　行 ', '备\t用', '运\n行'],
+    next_work = '下周重点工作安排：\n8、1.复查甲。\n2）复查乙。\n7、复查甲。\n5、继续对新入职员工按计划进行培训。 \n\n'
+  }) => {
+    const master = Uint8Array.from(atob(ReportDefaultTemplate), c => c.charCodeAt(0)).buffer;
+    const {blob} = await ReportWord.exportDocx(master, {
+      year: 2026, issue, station: '测试站', compressor_labels: ['CC401','CC402','CC403'],
+      compressors: states.map((status, i) => ({unit:`机组0${i+1}`, status, total:101+i, since_fault:21+i})),
+      air_a: 10, air_b: 20, generators: collectGeneratorRows().map((row, i) => ({unit:row.unit, total:301+i})),
+      leak_found: 5, leak_done: 1, leak_pending: 4,
+      leak_detail: {date:'2026-08-10', status:'上期合成漏点', result:'上期合成措施'},
+      leak_week_found: 5, leak_week_done: 1, leak_month_found: 11, leak_month_done: 7,
+      leak_year_found: 33, leak_year_done: 29, next_work
+    });
+    return [...new Uint8Array(await blob.arrayBuffer())];
+  }, options);
+  return {name:'synthetic-previous.docx', mimeType:'application/vnd.openxmlformats-officedocument.wordprocessingml.document', buffer:Buffer.from(bytes)};
+}
+
+const importedPlan = '1、复查甲。\n2、复查乙。\n3、继续对新入职员工按计划进行培训。';
+browserTest('DOCX imports mixed running states, the plan and leak baselines without copying last week’s event', async page => {
+  const dialogs = [];
+  page.on('dialog', dialog => { dialogs.push(dialog.message()); return dialog.dismiss(); });
+  await page.locator('#previousReportInput').setInputFiles(await syntheticPrevious(page));
+  await page.waitForFunction(() => el('importSource').textContent.includes('synthetic-previous.docx'));
+  assert.deepEqual(dialogs, [], 'the default training line is not a user edit');
+  assert.doesNotMatch(await page.locator('#importSource').textContent(), /未识别/);
+  assert.deepEqual(await page.locator('.compressor-row').evaluateAll(rows => rows.map(row => {
+    const select = row.querySelector('select');
+    return [row.querySelector('[data-unit-name]').value, select.value, select.dataset.state];
+  })), [['CC401','运行','运行'], ['CC402','备用','备用'], ['CC403','运行','运行']]);
+  assert.deepEqual(await values(page.locator('.compressor-calc-row .calc-offset')), ['1','0','1']);
+  assert.equal(await page.locator('#nextWork').inputValue(), importedPlan);
+  assert.equal(await page.evaluate(() => collectData().next_work), importedPlan);
+  const leak = page.locator('#leakCard'), row = leak.locator('tbody tr:first-child');
+  assert.equal(await leak.locator('details summary').textContent(), '上期原始参考（历史累计已结转，本周明细默认留空）');
+  assert.match(await page.locator('#previousAnalysis').textContent(), /上期合成漏点.*上期合成措施/);
+  assert.equal(await row.locator('td').first().textContent(), '1');
+  assert.deepEqual(await values(row.locator('input')), ['','','','0','0','11','7','33','29']);
+  assert.deepEqual(await values(leak.locator('.sentence-editor input')), ['0','0','4']);
+
+  await nav(page, 'station');
+  const fields = await row.locator('input').all();
+  await fill(leak, {'#leakFound':'3', '#leakDone':'1', '#leakPending':'17'});
+  await fields[3].fill('9');
+  await fields[5].fill('77');
+  await leak.getByRole('button', {name:'本周全 0', exact:true}).click();
+  assert.deepEqual(await values(leak.locator('[data-zero]')), Array(7).fill('0'));
+  assert.deepEqual(await values(row.locator('input')), ['','','','0','0','77','8','36','30']);
+  assert.deepEqual(await leak.locator('.leak-auto-total').allTextContents(), ['0','0','77','8','36','30']);
+  assert.equal(await fields[5].getAttribute('data-manual-override'), 'true');
+  await fields[1].fill('本周记录');
+  assert.equal(await page.locator('#leakPending').inputValue(), '0');
+  await page.locator('#leakFound').fill('2');
+  assert.equal(await page.locator('#leakPending').inputValue(), '6');
+  assert.deepEqual((await values(row.locator('input'))).slice(3), ['2','0','77','7','35','29']);
+  await fields[5].fill('');
+  assert.equal(await fields[5].inputValue(), '13');
+  await fill(leak, {'#leakPending':'14', '#leakDone':'1'});
+  assert.equal(await page.locator('#leakPending').inputValue(), '14');
+  await page.locator('#leakPending').fill('');
+  assert.equal(await page.locator('#leakPending').inputValue(), '5');
+});
+
+browserTest('an edited plan alone prompts before import; cancel keeps it and confirm clears stale leak details', async page => {
+  const previous = await syntheticPrevious(page);
+  await nav(page, 'work');
+  await page.locator('#nextWork').fill('手填下周工作');
+  await nav(page, 'basic');
+  const input = page.locator('#previousReportInput'), prompts = [];
+  page.on('dialog', dialog => {
+    prompts.push(dialog.message());
+    return prompts.length === 1 ? dialog.dismiss() : dialog.accept();
+  });
+  await input.setInputFiles(previous);
+  await page.waitForFunction(() => !el('previousReportInput').value);
+  assert.match(prompts[0], /下周重点工作安排/);
+  assert.equal(await page.locator('#nextWork').inputValue(), '手填下周工作');
+  assert.deepEqual(await values(page.locator('.calc-prev-total')), ['','','']);
+  await nav(page, 'station');
+  const details = page.locator('#leakCard tbody tr:first-child input');
+  for (const [i, value] of ['2026-08-18','已有记录','已有措施'].entries()) await details.nth(i).fill(value);
+  await nav(page, 'basic');
+  await input.setInputFiles(previous);
+  await page.waitForFunction(() => el('importSource').textContent.includes('synthetic-previous.docx'));
+  assert.equal(prompts.length, 2);
+  assert.equal(await page.locator('#nextWork').inputValue(), importedPlan);
+  assert.deepEqual((await values(details)).slice(0, 3), ['','','']);
+});
+
+browserTest('unknown and blank compressor states and missing plan survive an import period switch with a warning', async page => {
+  const previous = await syntheticPrevious(page, {issue:32, states:['检修中','　','备用'], next_work:' \n\t'});
+  page.on('dialog', dialog => dialog.accept());
+  await nav(page, 'work');
+  await page.locator('#nextWork').fill('手填内容原样保留');
+  await nav(page, 'compressor');
+  const states = page.locator('.compressor-row select');
+  for (const select of await states.all()) await select.selectOption('运行');
+  await nav(page, 'basic');
+  await page.locator('#previousReportInput').setInputFiles(previous);
+  await page.waitForFunction(() => el('importSource').textContent.includes('synthetic-previous.docx'));
+  assert.equal(await page.locator('#reportIssue').inputValue(), '33');
+  assert.deepEqual(await values(states), ['运行','运行','备用']);
+  assert.equal(await page.locator('#nextWork').inputValue(), '手填内容原样保留');
+  const warning = await page.locator('#importSource').textContent();
+  assert.match(warning, /未识别（未覆盖）：.*CC401 状态.*CC402 状态.*下周重点工作安排/);
+  assert.doesNotMatch(warning, /CC403 状态/);
+});
+
 browserTest('formal export rejects negative hours and rounded generator totals above 170', async page => {
   const result = await page.evaluate(async () => {
     const compressors=[...document.querySelectorAll('.compressor-row .run')];
@@ -696,7 +810,7 @@ browserTest('runtime clear buttons leave fixed rows, status and other cards inta
   assert.ok(collected.generators.every(row => row.week === '' && row.total === ''));
 });
 
-browserTest('leak zero action updates counters and preview without changing detail', async page => {
+browserTest('leak weekly zero preserves details, monthly and yearly figures and independent totals', async page => {
   await nav(page, 'station');
   const leak = page.locator('#leakCard');
   const fields = await leak.locator('tbody tr:first-child input').all();
@@ -705,10 +819,16 @@ browserTest('leak zero action updates counters and preview without changing deta
   await fields[0].fill('2026-08-12');
   await fields[1].fill('synthetic leak');
   await fields[2].fill('synthetic result');
-  for (const field of fields.slice(3)) await field.fill('42');
+  for (const [i, field] of fields.slice(3).entries()) await field.fill(String(41+i));
+  await leak.locator('#leakTotalMode').selectOption('manual');
+  for (let i=0; i<6; i++) await leak.locator(`#leakTotal${i}`).fill(String(51+i));
   await fill(leak, { '#leakFound': '1', '#leakDone': '2', '#leakPending': '3' });
-  await leak.getByRole('button', {name: '一键全 0'}).click();
-  assert.deepEqual(await values(leak.locator('tbody tr:first-child input')), ['2026-08-12', 'synthetic leak', 'synthetic result', ...Array(6).fill('0')]);
+  assert.deepEqual(await leak.locator('[data-zero]').evaluateAll(nodes=>nodes.map(n=>n.id||n.closest('td').cellIndex)),
+    ['leakFound','leakDone','leakPending',4,5,'leakTotal0','leakTotal1']);
+  await leak.getByRole('button', {name: '本周全 0', exact:true}).click();
+  assert.deepEqual(await values(leak.locator('tbody tr:first-child input')), ['2026-08-12','synthetic leak','synthetic result','0','0','43','44','45','46']);
+  assert.deepEqual(await values(leak.locator('#leakTotalFields input')), ['0','0','53','54','55','56']);
+  assert.deepEqual(await page.evaluate(() => collectData().leak_total_override), ['0','0','53','54','55','56']);
   assert.deepEqual(await values(leak.locator('.sentence-editor input')), ['0', '0', '0']);
   assert.equal(await drain.inputValue(), '18');
   assert.match(await page.locator('#preview-2 .preview-body').textContent(), /发现漏点0处，处理完成0处，待处理0处/);
@@ -811,15 +931,24 @@ browserTest('temperature preview and Word validation use the same decimal values
   assert.equal(exported,expected);
 });
 
-browserTest('drain zero action updates count, measures and preview without changing detail', async page => {
+browserTest('drain weekly zero changes only count and weekly measures, preserving history and both detail rows', async page => {
   await nav(page, 'station');
   const drain = page.locator('#drainCard');
-  await fill(drain, { '#drainCount': '8', '#drainSegment': 'synthetic segment', '#drainDate': '2026-08-15', '#drainDescription': 'synthetic description' });
-  for (const field of await drain.locator('.drain-grid input[data-zero]').all()) await field.fill('7.5');
+  const zero = drain.getByRole('button', {name:'本周全 0', exact:true});
+  const details = drain.locator('.drain-detail-grid input,.drain-detail-grid textarea');
+  await zero.click();
+  assert.deepEqual(await values(details), Array(8).fill(''));
+  const records = {
+    '#drainSegment':'synthetic segment', '#drainStation1':'甲站', '#drainDate':'2026-08-15', '#drainDescription':'synthetic description',
+    '#drainSegment2':'第二段', '#drainStation2Manual':'乙站', '#drainDate2':'2026-08-16', '#drainDescription2':'第二条描述'
+  };
+  await fill(drain, {'#drainCount':'8', ...records});
+  for (const [i, field] of (await drain.locator('.drain-grid input').all()).entries()) await field.fill(String(11.5+i));
   await page.locator('#leakFound').fill('15');
-  await drain.getByRole('button', {name: '一键全 0'}).click();
-  assert.deepEqual(await values(drain.locator('#drainSegment,#drainDate,#drainDescription')), ['synthetic segment', '2026-08-15', 'synthetic description']);
-  assert.deepEqual(await values(drain.locator('#drainCount,.drain-grid input[data-zero]')), Array(9).fill('0'));
+  assert.deepEqual(await drain.locator('[data-zero]').evaluateAll(nodes=>nodes.map(n=>n.id)), ['drainCount','drainWeekLiquid','drainWeekDust']);
+  await zero.click();
+  assert.deepEqual(await values(details), Object.values(records));
+  assert.deepEqual(await values(drain.locator('#drainCount,.drain-grid input')), ['0','0','12.5','13.5','14.5','0','16.5','17.5','18.5']);
   assert.equal(await page.locator('#leakFound').inputValue(), '15');
   assert.match(await page.locator('#preview-2 .preview-body').textContent(), /排污作业0次/);
   assert.match(await page.locator('#preview-2 .preview-body').textContent(), /synthetic segment/);
@@ -840,7 +969,7 @@ browserTest('unsupported add/carry actions are gone and each fixed stop row stil
   assert.deepEqual(await values(rows.nth(1).locator('input')), Array(4).fill(''));
   await nav(page, 'station');
   assert.equal(await page.getByRole('button', {name: '沿用上一期', exact: true}).count(), 0);
-  assert.equal(await page.locator('#drainCard .drain-grid input[data-zero]').count(), 8);
+  assert.equal(await page.locator('#drainCard .drain-grid input[data-zero]').count(), 2);
 });
 
 if(process.env.LEGACY_QA_DOC) browserTest('private legacy sample imports locally and fills by equipment', async page => {

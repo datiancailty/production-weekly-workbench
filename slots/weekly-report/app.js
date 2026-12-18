@@ -29,7 +29,17 @@ function showPeriod(data,message=''){
  }
 }
 document.querySelectorAll('.all-clear').forEach(b=>b.addEventListener('click',()=>{const card=b.closest('.card');card.querySelectorAll('input:not([disabled]):not(.row-station),textarea').forEach(i=>i.value='');card.querySelectorAll('select').forEach(s=>s.value='');autoGrowAll(card);renderPreviews();toast('已清空填写内容；固定表格仍会输出')}));
-document.querySelectorAll('.zero-action').forEach(b=>b.addEventListener('click',()=>{const card=b.closest('.card');card.querySelectorAll('input[data-zero]:enabled:not([readonly])').forEach(i=>{i.value='0';delete i.dataset.manualOverride;});if(card.id==='leakCard'){leakManualOverrides.clear();updateLeakLinkStatus();}renderPreviews();toast('本项统计数值已设为 0，明细保持不变')}));
+document.querySelectorAll('.zero-action').forEach(b=>b.addEventListener('click',()=>{
+ const card=b.closest('.card');
+ card.querySelectorAll('input[data-zero]:enabled:not([readonly])').forEach(i=>{i.value='0';delete i.dataset.manualOverride;});
+ if(card.id==='leakCard'){
+  leakManualOverrides.delete('d3');
+  leakManualOverrides.delete('d4');
+  // 暂时盖住上期待处理基数，下一次编辑本周发现／处理时恢复联动。
+  leakManualOverrides.add('pending');
+ }
+ renderPreviews();toast('本周统计已设为 0，历史累计和明细保持不变');
+}));
 document.querySelectorAll('.unit-block .skip-btn').forEach(b=>b.addEventListener('click',()=>{b.closest('.unit-block').querySelectorAll('input').forEach(i=>i.value='');renderPreviews();toast(b.closest('.unit-title').querySelector('b').textContent+' 已留空；Word 中仍保留固定行')}));
 
 function checkCompressors(){
@@ -321,8 +331,13 @@ el('previousReportInput').addEventListener('change',async e=>{
   if(!result.period)throw new Error('未识别到有效期次，请选择已填写的上一期周报');
   const target=window.ReportBrowser.activePeriod(), next=window.ReportDates.nextPeriod(result.period.year,result.period.issue);
   if(!samePeriod(target,next)&&!confirmPeriodReset(next)){input.value="";return}
-  const replaced=[...document.querySelectorAll('#leakCard input,#drainCount,#drainYearLiquid,#drainYearDust,#drainHistoryLiquid,#drainHistoryDust,.compressor-row input:not([data-unit-name],.row-station),.compressor-row textarea,.compressor-calc-row input:not([readonly]),.air-calc-row input:not([readonly]),.generator-calc-row input:not([readonly]),.generator-table tr .gen-hours,.generator-table tr .gen-total')];
-  if(replaced.some(f=>f.value!==''&&f.value!==f.defaultValue)&&!window.confirm('导入将替换可识别的设备累计、检漏及排污本年／历年值，并重新计算相关结果。是否继续？')){input.value='';return}
+  const replaced=[...document.querySelectorAll('#nextWork,#leakCard input,#drainCount,#drainYearLiquid,#drainYearDust,#drainHistoryLiquid,#drainHistoryDust,.compressor-row select,.compressor-row input:not([data-unit-name],.row-station),.compressor-row textarea,.compressor-calc-row input:not([readonly]),.air-calc-row input:not([readonly]),.generator-calc-row input:not([readonly]),.generator-table tr .gen-hours,.generator-table tr .gen-total')];
+  const edited=replaced.some(f=>{
+   if(f.id==='nextWork'&&!result.next_work?.trim())return false;
+   if(f.tagName==='SELECT')return f.value!==''&&!f.selectedOptions[0].defaultSelected;
+   return f.value!==''&&f.value!==f.defaultValue;
+  });
+  if(edited&&!window.confirm('导入将替换可识别的压缩机状态、设备累计、检漏及排污本年／历年值和下周重点工作安排，清空本周检漏明细并重新计算相关结果。是否继续？')){input.value='';return}
   window.ReportBrowser.bindPrevious(result);window.ReportBrowser.applyNextPeriodFromPrevious(result);applyImportedPrevious(result);toast('已读取上期周报，请核对回填和未识别项');
  }catch(err){if(input.files[0]===file){input.value='';toast('导入失败：'+err.message)}}
 });
@@ -343,6 +358,8 @@ function applyImportedPrevious(d){
  const put=(field,value,label)=>{if(value==null||value===''){missing.push(label);return false}field.value=value;return true};
  document.querySelectorAll('.compressor-row').forEach(r=>{
   const unit=window.ReportBrowser.unit(r.dataset.unit), x=d.compressors?.find(item=>item.unit===unit);
+  const select=r.querySelector('select'), status=x?.status?.replace(/\s/g,'');
+  put(select,[...select.options].find(option=>option.value===status)?.value,`${unit} 状态`);
   const calc=document.querySelector(`.compressor-calc-row[data-unit="${r.dataset.unit}"]`);
   put(calc.querySelector('.calc-prev-total'),x?.total,`${unit} 上次累计`);
   put(calc.querySelector('.calc-prev-fault'),x?.since_fault,`${unit} 上次距故障`);
@@ -352,10 +369,12 @@ function applyImportedPrevious(d){
   const id=calc.dataset.unit[0], x=d.generators?.find(item=>calc.dataset.unit==='柴油发电机'?item.unit.replace(/\s/g,'')==='柴油发电机':new RegExp(`^${id}[#＃]燃气发电机$`).test(item.unit.replace(/\s/g,'')));
   put(calc.querySelector('.gen-prev'),x?.total,calc.dataset.unit+' 上次累计');
  });
+ if(d.next_work?.trim())el('nextWork').value=window.ReportBrowser.withTraining(d.next_work);
+ else missing.push('下周重点工作安排');
+ getLeakDetailInputs().slice(0,3).forEach(field=>field.value='');
  const analysis=d.previous_analysis;
  const sameYear=String(d.period.labelYear??d.period.year)===el('reportYear').value;
  if(analysis){
-  const fields=[...document.querySelectorAll('#leakCard tbody tr:first-child input')];
   const inherit=(field,v)=>{if(v!=null&&field)field.value=String(v)};
   const prevPeriod=window.ReportDates.period(d.period.year,d.period.issue);
   const prevTotals=analysis.leak.totals?.length===6?analysis.leak.totals:analysis.leak.rowTotals;
@@ -372,13 +391,6 @@ function applyImportedPrevious(d){
   document.querySelectorAll('#leakCard input[data-manual-override]').forEach(i=>delete i.dataset.manualOverride);
   el('leakFound').value='0';
   el('leakDone').value='0';
-  const detail=analysis.leak.detailRow;
-  if(detail)detail.forEach((v,i)=>{
-   if(i===0&&v){const date=window.ReportWord.stopDate(v.replace(/^([0-9]{4})年([0-9]{1,2})月([0-9]{1,2})日$/,'$1.$2.$3'));
-    if(!date){missing.push('检漏发现日期');return} v=date.replaceAll('.','-');}
-   inherit(fields[i],v);
-  });
-  else missing.push('检漏明细');
   const separate=analysis.leak.rowTotals.some((v,i)=>v!==analysis.leak.totals[i]);
   el('leakTotalMode').value=separate?'manual':'auto';
   syncLeakLinkage(null);
@@ -419,16 +431,15 @@ el('previewBtn').textContent='生成高保真 Word';el('bottomPreview').textCont
 function confirmPeriodReset(target){
  return window.confirm(`切换到 ${target.year} 年第 ${target.issue} 期（${target.label}）？\n\n确认后将清空当前填写内容、累计读数、签名和附件；取消可先下载草稿。站场、机组和已选模板保留，不自动带入上期数据。`);
 }
-function startPeriod(target){
+function startPeriod(target,{importing=false}={}){
  resetWorkClipboard();
  const keep=new Set(['reportYear','reportIssue','reportPeriod','stationName','compressorStationName','compressorRowStation1','compressorRowStation2','compressorRowStation3','coordinationStation','unitName1','unitName2','unitName3','webTemplate']);
  document.querySelectorAll('main input,main select,main textarea').forEach(field=>{
-  if(keep.has(field.id))return;
+  if(keep.has(field.id)||(importing&&field.matches('.compressor-row select,#nextWork')))return;
   if(field.tagName==='SELECT')field.selectedIndex=Math.max(0,[...field.options].findIndex(option=>option.defaultSelected));
   else field.value=field.type==='file'?'':field.defaultValue;
  });
  window.ReportBrowser.loadPrompt();
- el('nextWork').value=window.ReportBrowser.withTraining('');
  document.querySelectorAll('.rate').forEach(field=>field.disabled=true);
  el('unlockRates').textContent='✎ 手动修改';
  resetImportedSource();
@@ -515,16 +526,16 @@ function syncLeakLinkage(triggerEl){
   input.value=String(val);
   delete input.dataset.manualOverride;
  };
+ if((triggerEl===foundEl||triggerEl===doneEl)&&!pendingEl.dataset.manualOverride)leakManualOverrides.delete('pending');
  if(triggerEl===pendingEl){
   if(pendingEl.value.trim()===''){leakManualOverrides.delete('pending');delete pendingEl.dataset.manualOverride;}
   else{leakManualOverrides.add('pending');pendingEl.dataset.manualOverride='true';}
  }else if(triggerEl&&fields.includes(triggerEl)){
   const idx=fields.indexOf(triggerEl);
-  if(idx>=3&&idx<=8){
-   const key='d'+idx;
-   if(triggerEl.value.trim()===''){leakManualOverrides.delete(key);delete triggerEl.dataset.manualOverride;}
-   else{leakManualOverrides.add(key);triggerEl.dataset.manualOverride='true';}
-  }
+  if(idx<3)return;
+  const key='d'+idx;
+  if(triggerEl.value.trim()===''){leakManualOverrides.delete(key);delete triggerEl.dataset.manualOverride;}
+  else{leakManualOverrides.add(key);triggerEl.dataset.manualOverride='true';}
  }
  const foundRaw=foundEl.value.trim(), doneRaw=doneEl.value.trim();
  const hasWeekInput=foundRaw!==''||doneRaw!=='';
